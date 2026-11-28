@@ -4,8 +4,7 @@
 
 配布物の中に、同じ版で中身の違う XSD が複数あるときの選び方を足しました（[shuji-bonji/s1000d-stack#25](https://github.com/shuji-bonji/s1000d-stack/issues/25)）。Issue 4.1 の配布物には、XML Schema Package・直下の `xml_schema_flat`・Patch 4.1.A の 3 組があります。
 
-> [!IMPORTANT]
-> s1000d-core 0.19.0 が要ります。core を公開した後に、`package.json` の依存を `^0.19.0` に上げてください。
+依存の `@shuji-bonji/s1000d-core` を `^0.19.0` に上げました。
 
 ### 追加
 
@@ -13,7 +12,7 @@
 - **同じ版で中身の違う XSD がほかにあるとき、`verify_data_module`・`validate_schema` などの `_notes` で知らせます。** 使ったフォルダー、使わなかったフォルダー、選び方を書きます。
 - `list_schemas` の `schemaDirs[]` に、`alsoAt`（中身が同じだったほかのフォルダー）と `preferred`（利用者が選んだフォルダー）を足しました。
 
-### core 0.19.0 に上げると変わること
+### core 0.19.0 に上げたことで変わること
 
 - 中身が 1 バイトも違わない XSD の写し（データ辞書の中の写しなど）は、1 つにまとめて数えます。
 - 先頭に BOM（U+FEFF）がある XML を検証できます（[shuji-bonji/s1000d-stack#23](https://github.com/shuji-bonji/s1000d-stack/issues/23)）。
