@@ -4,7 +4,7 @@
 
 配布物の中に、同じ版で中身の違う XSD が複数あるときの選び方を足しました（[shuji-bonji/s1000d-stack#25](https://github.com/shuji-bonji/s1000d-stack/issues/25)）。Issue 4.1 の配布物には、XML Schema Package・直下の `xml_schema_flat`・Patch 4.1.A の 3 組があります。
 
-依存の `@shuji-bonji/s1000d-core` を `^0.19.0` に上げました。
+依存の `@shuji-bonji/s1000d-core` を `^0.20.0` に上げました。
 
 ### 追加
 
@@ -18,6 +18,10 @@
 - 先頭に BOM（U+FEFF）がある XML を検証できます（[shuji-bonji/s1000d-stack#23](https://github.com/shuji-bonji/s1000d-stack/issues/23)）。
 - `brex` を省いたときの既定 BREX は、同じ DMC の中で発行番号のいちばん大きいものになります。
 - Issue 4.0 の Patch 4.0.2 の XSD は、版が `4.0.2` と読まれます。
+
+### 修正
+
+- **版の違う文書を続けて検証しても、XSD の import 先が前の版のものになりません**（s1000d-core 0.20.0）。Issue 7 の文書を検証したあとに Issue 4.x のコメントを検証すると、`xlink.xsd` などが Issue 7 のものになり、XSD を読み込めずに `xsd.ran: false` になることがありました。
 
 ## 0.11.0 (2026-11-24)
 
