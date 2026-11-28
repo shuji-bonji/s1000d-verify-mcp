@@ -32,7 +32,7 @@ import {
   type VerifyOptions,
   type VerifyResult,
 } from '@shuji-bonji/s1000d-core';
-import { LIMITS, specDir } from '../config.js';
+import { ENV, LIMITS, specDir, stackConfig } from '../config.js';
 import {
   brexResolver,
   brexSearchDirs,
@@ -147,8 +147,21 @@ function trimReferences(
   };
 }
 
+/**
+ * 同じ版で中身の違う XSD のフォルダーがほかにあるときの注記。どれを使ったかと、選び方を知らせる。
+ * 使うのは見つかった順の先頭（利用者が選んだフォルダーがあれば、それが先頭になる）
+ */
+function schemaChoiceNotes(r: VerifyResult): string[] {
+  const locate = r.schema?.locate;
+  if (!locate || !locate.ok || !locate.otherCandidates?.length) return [];
+  const chosen = locate.schemaDir;
+  return [
+    `XSD: ${locate.otherCandidates.length} other folder(s) hold S1000D Issue ${locate.issue ?? '(unknown)'} schemas with different content (${locate.otherCandidates.map((d) => d.dir).join(', ')}). Used: ${chosen.dir}${chosen.preferred ? ` (chosen by ${ENV.schemaDirs} / "schemaDirs")` : ' (first by name; not chosen by the user)'}. The result can differ with the other schemas. To choose, set ${ENV.schemaDirs} or write {"schemaDirs": ["<folder>"]} to ${stackConfig().configPath}; ask the user which schemas the project uses.`,
+  ];
+}
+
 function resultNotes(r: VerifyResult, ctx: ContextOptions): string[] {
-  const notes = [...STANDARD_NOTES, ...configNotes(ctx)];
+  const notes = [...STANDARD_NOTES, ...configNotes(ctx), ...schemaChoiceNotes(r)];
   if (r.status.schema.state === 'invalid') {
     notes.push(
       'The document has XML schema errors. BREX findings on such a document may be caused by, or hidden by, the schema errors.',
@@ -204,7 +217,7 @@ async function validateSchemaTool(args: Args) {
     path,
     schema: { validator: schemaValidator(), schemaDirs: schemaDirs(), issue: str(args.issue) },
   });
-  const notes = [...configNotes({})];
+  const notes = [...configNotes({}), ...schemaChoiceNotes(r)];
   if (!r.status.wellFormed)
     notes.push('The document is not well-formed XML; schema validation was not run.');
   return {
@@ -470,6 +483,9 @@ async function listSchemasTool() {
       issue: d.issue,
       xsdCount: d.xsdCount,
       schemaNames: d.schemaNames,
+      // 中身が同じだったほかのフォルダー（1 つにまとめた写し）と、利用者が選んだフォルダーか
+      ...(d.alsoAt ? { alsoAt: d.alsoAt } : {}),
+      ...(d.preferred ? { preferred: true } : {}),
     })),
     example:
       dirs.length > 0
@@ -478,6 +494,7 @@ async function listSchemasTool() {
     _notes: [
       ...configNotes({}),
       'The XSD for a document is chosen by the file name in its xsi:noNamespaceSchemaLocation; when several folders exist, by the issue read from brex.xsd matching the S1000D_<issue> part of that URL.',
+      `Folders with identical content are listed once (alsoAt gives the other places). When several folders of the same issue differ in content (e.g. the distribution and a patch), the first one in schemaDirs is used; folders the user chose with ${ENV.schemaDirs} or "schemaDirs" in ${stackConfig().configPath} come first (preferred: true). Ask the user which schemas the project uses; do not choose for them.`,
     ],
   };
 }

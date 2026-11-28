@@ -567,3 +567,59 @@ describe('起動後に増えたファイル', () => {
     }
   });
 });
+
+describe('同じ版で中身の違う XSD のフォルダーがあるとき', () => {
+  let spec: string;
+  const put = (dir: string, note: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'brex.xsd'), BREX_XSD_STUB);
+    writeFileSync(join(dir, 'common.xsd'), COMMON_XSD);
+    writeFileSync(join(dir, 'note.xsd'), note);
+  };
+  const saved = { spec: process.env.S1000D_SPEC_DIR, schema: process.env.S1000D_SCHEMA_DIR };
+  beforeAll(() => {
+    spec = mkdtempSync(join(tmpdir(), 's1000d-verify-mcp-dirs-'));
+    put(join(spec, 'a-package', 'xml_schema_flat'), NOTE_XSD);
+    // 中身が同じ写し
+    put(join(spec, 'b-copy', 'xml_schema_flat'), NOTE_XSD);
+    // 同じ版で中身が違う（year を文字列として受ける）
+    put(join(spec, 'c-patch', 'xml_schema_flat'), NOTE_XSD.replace('xs:gYear', 'xs:string'));
+  });
+  afterAll(() => {
+    rmSync(spec, { recursive: true, force: true });
+    if (saved.spec === undefined) delete process.env.S1000D_SPEC_DIR;
+    else process.env.S1000D_SPEC_DIR = saved.spec;
+    if (saved.schema === undefined) delete process.env.S1000D_SCHEMA_DIR;
+    else process.env.S1000D_SCHEMA_DIR = saved.schema;
+  });
+
+  it('指定が無ければ名前の順の先頭を使い、ほかにあることを _notes で知らせる。写しは 1 つにまとめる', async () => {
+    process.env.S1000D_SPEC_DIR = spec;
+    delete process.env.S1000D_SCHEMA_DIR;
+    const list = await call('list_schemas', {});
+    expect(list.data.schemaDirs.map((d: { dir: string }) => d.dir)).toEqual([
+      join(spec, 'a-package', 'xml_schema_flat'),
+      join(spec, 'c-patch', 'xml_schema_flat'),
+    ]);
+    expect(list.data.schemaDirs[0].alsoAt).toEqual([join(spec, 'b-copy', 'xml_schema_flat')]);
+    const r = await call('validate_schema', { xml: noteXml('abcd') });
+    expect(r.data.schema.state).toBe('invalid');
+    const note = r.data._notes.find((n: string) => n.startsWith('XSD: 1 other folder'));
+    expect(note).toContain(join(spec, 'c-patch', 'xml_schema_flat'));
+    expect(note).toContain('first by name; not chosen by the user');
+  });
+
+  it('S1000D_SCHEMA_DIR で選んだフォルダーの XSD を使う（親のフォルダーを挙げてもよい）', async () => {
+    process.env.S1000D_SPEC_DIR = spec;
+    process.env.S1000D_SCHEMA_DIR = join(spec, 'c-patch');
+    const list = await call('list_schemas', {});
+    expect(list.data.schemaDirs[0]).toMatchObject({
+      dir: join(spec, 'c-patch', 'xml_schema_flat'),
+      preferred: true,
+    });
+    const r = await call('validate_schema', { xml: noteXml('abcd') });
+    expect(r.data.schema.state).toBe('valid');
+    const note = r.data._notes.find((n: string) => n.startsWith('XSD: 1 other folder'));
+    expect(note).toContain('chosen by S1000D_SCHEMA_DIR');
+  });
+});

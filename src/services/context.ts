@@ -92,15 +92,18 @@ const schemaDirCache = new Map<string, SchemaDir[]>();
 export function schemaDirs(): SchemaDir[] {
   const spec = specDir();
   if (!spec || !existsSync(spec)) return [];
-  let dirs = schemaDirCache.get(spec);
+  // 利用者が優先すると選んだ XSD のフォルダー（S1000D_SCHEMA_DIR か、設定ファイルの schemaDirs）
+  const preferred = stackConfig().schemaDirs ?? [];
+  const key = [spec, ...preferred].join('\0');
+  let dirs = schemaDirCache.get(key);
   if (!dirs) {
     // 配布物のデータ辞書（data_dictionary_7/Files/xml_schema_flat/）にも XSD の写しがあるが、
     // そちらは xml.xsd を http://www.w3.org/2001/xml.xsd の絶対 URL で import していて、libxml2 が
     // ネットワークに出ようとして失敗する。「XML Schema Package」側だけを使う（core 0.2.1 でも除外する予定）
-    dirs = findSchemaDirs([spec]).filter(
+    dirs = findSchemaDirs([spec], { preferred }).filter(
       (d) => !/(^|[\\/])data_dictionary[^\\/]*[\\/]/i.test(d.dir),
     );
-    schemaDirCache.set(spec, dirs);
+    schemaDirCache.set(key, dirs);
   }
   return dirs;
 }

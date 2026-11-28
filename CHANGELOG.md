@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.12.0 (2026-11-29)
+
+配布物の中に、同じ版で中身の違う XSD が複数あるときの選び方を足しました（[shuji-bonji/s1000d-stack#25](https://github.com/shuji-bonji/s1000d-stack/issues/25)）。Issue 4.1 の配布物には、XML Schema Package・直下の `xml_schema_flat`・Patch 4.1.A の 3 組があります。
+
+> [!IMPORTANT]
+> s1000d-core 0.19.0 が要ります。core を公開した後に、`package.json` の依存を `^0.19.0` に上げてください。
+
+### 追加
+
+- **優先して使う XSD のフォルダーを、利用者が選べます。** 環境変数 `S1000D_SCHEMA_DIR`（区切り文字で複数）か、設定ファイルの `"schemaDirs"` に、`xml_schema_flat/` そのものか、それを含むフォルダー（パッチのフォルダーなど）を書きます。同じ版の XSD が複数あるとき、選んだフォルダーのものを使います。指定が無ければ、名前の順で先に見つかったものを使います。
+- **同じ版で中身の違う XSD がほかにあるとき、`verify_data_module`・`validate_schema` などの `_notes` で知らせます。** 使ったフォルダー、使わなかったフォルダー、選び方を書きます。
+- `list_schemas` の `schemaDirs[]` に、`alsoAt`（中身が同じだったほかのフォルダー）と `preferred`（利用者が選んだフォルダー）を足しました。
+
+### core 0.19.0 に上げると変わること
+
+- 中身が 1 バイトも違わない XSD の写し（データ辞書の中の写しなど）は、1 つにまとめて数えます。
+- 先頭に BOM（U+FEFF）がある XML を検証できます（[shuji-bonji/s1000d-stack#23](https://github.com/shuji-bonji/s1000d-stack/issues/23)）。
+- `brex` を省いたときの既定 BREX は、同じ DMC の中で発行番号のいちばん大きいものになります。
+- Issue 4.0 の Patch 4.0.2 の XSD は、版が `4.0.2` と読まれます。
+
 ## 0.11.0 (2026-11-24)
 
 依存の `@shuji-bonji/s1000d-core` を `^0.18.0` に上げました。Grok Build の試用（2026-11-05）の所見 F-11 への対応です（hub の `eval/hosts/grok-build/reports/2026-11/FINDINGS.md`）。

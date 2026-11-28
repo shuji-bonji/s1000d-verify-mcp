@@ -30,6 +30,8 @@ export const ENV = {
   specDir: 'S1000D_SPEC_DIR',
   /** プロジェクトの CSDB（データモジュールが置かれたフォルダー）。区切り文字で複数指定できる */
   csdbDirs: 'S1000D_CSDB_DIR',
+  /** 優先して使う XSD のフォルダー（同じ版で中身の違う XSD が配布物に複数あるとき）。区切り文字で複数指定できる */
+  schemaDirs: 'S1000D_SCHEMA_DIR',
 } as const;
 
 /**
