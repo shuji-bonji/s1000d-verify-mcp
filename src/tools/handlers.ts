@@ -9,6 +9,12 @@ import {
   findApplicTables,
   findUndeterminedApplicability,
   formatDmc,
+  buildSchemaLocation,
+  compareIssues,
+  isIssueString,
+  S1000D_DOWNLOADS_URL,
+  missingIssueHowTo,
+  schemaIssueNotes,
   locateXsd,
   readDataModuleInfo,
   readDdn,
@@ -161,7 +167,12 @@ function schemaChoiceNotes(r: VerifyResult): string[] {
 }
 
 function resultNotes(r: VerifyResult, ctx: ContextOptions): string[] {
-  const notes = [...STANDARD_NOTES, ...configNotes(ctx), ...schemaChoiceNotes(r)];
+  const notes = [
+    ...STANDARD_NOTES,
+    ...configNotes(ctx),
+    ...schemaChoiceNotes(r),
+    ...schemaIssueNotes(r.status.schema, specDir()),
+  ];
   if (r.status.schema.state === 'invalid') {
     notes.push(
       'The document has XML schema errors. BREX findings on such a document may be caused by, or hidden by, the schema errors.',
@@ -197,7 +208,13 @@ async function verifyDataModuleTool(args: Args) {
       ),
       locate:
         r.schema.locate && !r.schema.locate.ok
-          ? { reason: r.schema.locate.reason, message: r.schema.locate.message }
+          ? {
+              reason: r.schema.locate.reason,
+              message: r.schema.locate.message,
+              ...(r.schema.locate.missingIssue
+                ? { missingIssue: r.schema.locate.missingIssue }
+                : {}),
+            }
           : undefined,
     },
     brex: trimBrex(r.brex, int(args.maxViolationsPerLayer, LIMITS.maxViolationsPerLayer, 1, 5000)),
@@ -217,9 +234,29 @@ async function validateSchemaTool(args: Args) {
     path,
     schema: { validator: schemaValidator(), schemaDirs: schemaDirs(), issue: str(args.issue) },
   });
-  const notes = [...configNotes({}), ...schemaChoiceNotes(r)];
+  const notes = [
+    ...configNotes({}),
+    ...schemaChoiceNotes(r),
+    ...schemaIssueNotes(r.status.schema, specDir()),
+  ];
   if (!r.status.wellFormed)
     notes.push('The document is not well-formed XML; schema validation was not run.');
+  // "issue" を渡して、文書に書かれた版と違う版の XSD で検証したとき
+  const forced = str(args.issue);
+  const declared = r.status.target.issue;
+  const used = r.status.schema.issue;
+  if (
+    forced &&
+    declared &&
+    used &&
+    (r.status.schema.state === 'valid' || r.status.schema.state === 'invalid') &&
+    isIssueString(declared) &&
+    isIssueString(used) &&
+    compareIssues(declared, used) !== 0
+  )
+    notes.push(
+      `The document says it follows S1000D Issue ${declared}, but it was validated against the Issue ${used} schemas because "issue" was passed. "${r.status.schema.state}" here says nothing about whether the document follows Issue ${declared}.`,
+    );
   return {
     target: r.status.target,
     wellFormed: r.status.wellFormed,
@@ -232,7 +269,13 @@ async function validateSchemaTool(args: Args) {
       ),
       locate:
         r.schema.locate && !r.schema.locate.ok
-          ? { reason: r.schema.locate.reason, message: r.schema.locate.message }
+          ? {
+              reason: r.schema.locate.reason,
+              message: r.schema.locate.message,
+              ...(r.schema.locate.missingIssue
+                ? { missingIssue: r.schema.locate.missingIssue }
+                : {}),
+            }
           : undefined,
     },
     _notes: notes,
@@ -288,12 +331,16 @@ async function verifyCsdbTool(args: Args) {
     schemaValid: 0,
     schemaInvalid: 0,
     schemaNotFound: 0,
+    /** schemaNotFound のうち、文書の版と違う版の XSD しか無かったもの */
+    schemaIssueMismatch: 0,
     brexPassed: 0,
     brexViolations: 0,
     brexIncomplete: 0,
     referencesUnresolved: 0,
     unreadable: 0,
   };
+  /** 足りない版 → その版の文書の数 */
+  const missingIssues = new Map<string, number>();
   const t0 = performance.now();
   for (const o of page) {
     try {
@@ -303,7 +350,14 @@ async function verifyCsdbTool(args: Args) {
       totals.verified++;
       if (r.status.schema.state === 'valid') totals.schemaValid++;
       else if (r.status.schema.state === 'invalid') totals.schemaInvalid++;
-      else if (r.status.schema.state === 'schema-not-found') totals.schemaNotFound++;
+      else if (r.status.schema.state === 'schema-not-found') {
+        totals.schemaNotFound++;
+        const needed = r.status.schema.missingIssue?.needed;
+        if (needed !== undefined) {
+          totals.schemaIssueMismatch++;
+          missingIssues.set(needed, (missingIssues.get(needed) ?? 0) + 1);
+        }
+      }
       if (r.status.brex.state === 'passed') totals.brexPassed++;
       else if (r.status.brex.state === 'violations') totals.brexViolations++;
       else if (r.status.brex.state === 'incomplete') totals.brexIncomplete++;
@@ -323,6 +377,7 @@ async function verifyCsdbTool(args: Args) {
     }
   }
   const elapsedMs = Math.round(performance.now() - t0);
+  const missingSchemaIssues = [...missingIssues].map(([needed, objects]) => ({ needed, objects }));
   let reportPath: string | undefined;
   if (args.reportPath) {
     reportPath = String(args.reportPath);
@@ -333,6 +388,7 @@ async function verifyCsdbTool(args: Args) {
           generatedAt: new Date().toISOString(),
           searched: csdbSearchDirs(ctx),
           totals,
+          ...(missingSchemaIssues.length > 0 ? { missingSchemaIssues } : {}),
           results: full,
         },
         null,
@@ -341,6 +397,14 @@ async function verifyCsdbTool(args: Args) {
     );
   }
   const notes = [...STANDARD_NOTES, ...configNotes(ctx)];
+  if (missingSchemaIssues.length > 0) {
+    notes.push(
+      `XSD validation was NOT run for ${totals.schemaIssueMismatch} object(s), because the schemas of their S1000D issue were not found (${missingSchemaIssues.map((m) => `Issue ${m.needed}: ${m.objects} object(s)`).join('; ')}). They are counted in totals.schemaNotFound, not in schemaValid. Tell the user which issues are missing. ${missingIssueHowTo(
+        missingSchemaIssues.map((m) => m.needed),
+        specDir(),
+      )}`,
+    );
+  }
   if (offset + page.length < objects.length) {
     notes.push(
       `Only ${page.length} of ${objects.length} objects were verified in this call. Continue with offset=${offset + page.length}.`,
@@ -350,6 +414,7 @@ async function verifyCsdbTool(args: Args) {
     searched: csdbSearchDirs(ctx),
     page: { offset, returned: page.length, total: objects.length },
     totals,
+    ...(missingSchemaIssues.length > 0 ? { missingSchemaIssues } : {}),
     elapsedMs,
     reportPath,
     results,
@@ -489,11 +554,19 @@ async function listSchemasTool() {
     })),
     example:
       dirs.length > 0
-        ? locateXsd('http://www.s1000d.org/S1000D_7/xml_schema_flat/descript.xsd', dirs)
+        ? // 見つかった先頭の版の文書を例にする（Issue 7 の配布物が無い環境で、例が issue-mismatch にならないように）
+          locateXsd(
+            buildSchemaLocation(
+              'descript',
+              dirs[0]!.issue && isIssueString(dirs[0]!.issue) ? dirs[0]!.issue : undefined,
+            ),
+            dirs,
+          )
         : undefined,
     _notes: [
       ...configNotes({}),
-      'The XSD for a document is chosen by the file name in its xsi:noNamespaceSchemaLocation; when several folders exist, by the issue read from brex.xsd matching the S1000D_<issue> part of that URL.',
+      'The XSD for a document is chosen by the file name in its xsi:noNamespaceSchemaLocation, from the folder whose issue (read from brex.xsd) equals the S1000D_<issue> part of that URL. A folder of another issue is never used, even when it is the only one: the result is then schema-not-found with schema.missingIssue {needed, found}, and the distribution of the "needed" issue must be added.',
+      `Distributions are downloaded by the user from S1000D Downloads (${S1000D_DOWNLOADS_URL}, linked from https://s1000d.org/) and extracted under ${ENV.specDir}; distributions of several issues can sit side by side.`,
       `Folders with identical content are listed once (alsoAt gives the other places). When several folders of the same issue differ in content (e.g. the distribution and a patch), the first one in schemaDirs is used; folders the user chose with ${ENV.schemaDirs} or "schemaDirs" in ${stackConfig().configPath} come first (preferred: true). Ask the user which schemas the project uses; do not choose for them.`,
     ],
   };

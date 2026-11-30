@@ -13,7 +13,7 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 | ツール | 内容 |
 |---|---|
 | `verify_data_module` | データモジュール 1 件を、整形式 → XSD → BREX の連鎖 → 参照の順に検証し、`verification`（検証状態）と各工程の詳細（XSD 違反の行番号、BREX 違反の箇所、未解決の参照と理由）を返します |
-| `validate_schema` | XSD 検証だけを行います。使う XSD は `xsi:noNamespaceSchemaLocation` のファイル名で決め、`S1000D_SPEC_DIR` の下の `xml_schema_flat/` から探します。版は `brex.xsd` 冒頭の `Issue number:` から読みます |
+| `validate_schema` | XSD 検証だけを行います。使う XSD は `xsi:noNamespaceSchemaLocation` のファイル名で決め、`S1000D_SPEC_DIR` の下の `xml_schema_flat/` から探します。版は `brex.xsd` 冒頭の `Issue number:` から読みます。文書の版と違う版の XSD は使いません |
 | `check_references` | 参照を 5 種類（`dmRef` / `pmRef` / ICN / `internalRef` / `applicRefId`）集め、参照先の有無を理由付きで返します。仕様書の章への `dmRef`（モデル識別コード `S1000D`）は参照切れではないので別枠にします |
 | `verify_csdb` | フォルダーの中の CSDB オブジェクト（既定は DMC と PMC）をまとめて検証し、1 件ごとの検証状態と件数の集計を返します。`offset` / `limit` で分けて読み、`reportPath` で詳細を JSON に書き出せます |
 | `suggest_fixes` | `verify_data_module` と同じ検証を行い、違反ごとに直し方の候補を返します。候補はサーバーが決め、出どころ（BREX のルール ID、XSD の定義、CSDB、文書内の id、ACT・CCT・PCT）と確からしさ（`exact` / `several` / `none`）を付けます。`product` を渡すと、製品の値が足りず判定できない適用性にも、与える値の候補を付けます。修正の適用はしません |
@@ -24,11 +24,40 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 
 | 項目 | 値 | 意味 |
 |---|---|---|
-| `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD を見つけて検証し違反 0 / 違反あり / XSD が見つからない（`reason` に理由）/ `skip` で省いた |
+| `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD を見つけて検証し違反 0 / 違反あり / 文書の版の XSD が見つからず検証していない（`reason` に理由、版が違うときは `missingIssue` に足りない版）/ `skip` で省いた |
 | `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | すべての層で違反 0 / 違反あり / 未解決の BREX か評価できないルールがある / 省いた |
 | `references.state` | `resolved` / `unresolved` / `not-run` | 未解決 0 / 未解決あり / 省いた |
 
 `schema-not-found` は `valid` ではありません。XSD 検証が行われなかったことを表します。
+
+### 文書の版と違う版の XSD では検証しません
+
+検証に使う XSD は、文書の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`）と同じ版のものだけです。Issue 4.0 の文書に対して Issue 7 の配布物しか置かれていないときは、検証せずに次のように返します。Issue 4.0 の文書が Issue 7 の XSD に通っても、Issue 4.0 に沿っていることは分からないためです。
+
+```json
+{
+  "verification": {
+    "target": { "issue": "4.0" },
+    "schema": {
+      "state": "schema-not-found",
+      "reason": "issue-mismatch: The document follows S1000D Issue 4.0, but only XSD for Issue 7 was found. …",
+      "missingIssue": { "needed": "4.0", "found": ["7"] }
+    }
+  }
+}
+```
+
+`missingIssue.needed` の版の配布物を置くと、検証できます。
+
+1. [S1000D Downloads](https://users.s1000d.org/)（[s1000d.org](https://s1000d.org/) からリンクされています）で、その版の配布物を入手します。
+2. 配布物の中の「XML Schema Package」の zip を、`S1000D_SPEC_DIR` の下のフォルダーに展開します。複数の版を並べて置けます。版はフォルダー名ではなく `brex.xsd` から読みます。
+3. `list_schemas` で、その版が一覧に出ることを確かめます。
+4. もう一度検証します。
+
+同じ手順を、応答の `_notes` にも書きます。`verify_csdb` は、足りない版ごとの文書の数を `missingSchemaIssues`（例: `[{ "needed": "4.0", "objects": 12 }]`）と `totals.schemaIssueMismatch` で返します。
+
+> [!NOTE]
+> 文書の版か XSD の版が読めず、比べられないときは、1 つだけある XSD で検証し、`schema.issueNotCompared`（`document` / `schema` / `both`）を付けます。使った XSD が文書の版のものかどうかは、確かめられていません。
 
 ## できないこと
 

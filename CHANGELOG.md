@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0 (2026-11-30)
+
+文書の版と違う版の XSD では、検証しないようにしました（[shuji-bonji/s1000d-stack#33](https://github.com/shuji-bonji/s1000d-stack/issues/33)）。依存の `@shuji-bonji/s1000d-core` を `^0.24.0` に上げました。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。配布物を 1 つの版しか置いていない環境で、別の版の文書を検証すると、これまでは `schema.state` が `valid` か `invalid` でしたが、`schema-not-found` になります。たとえば、Issue 7 の配布物だけを置いて Issue 4.0 の文書を検証していた場合です。文書の版の配布物を `S1000D_SPEC_DIR` の下に置くと、検証します。
+
+### 変更
+
+- **`validate_schema`・`verify_data_module`・`verify_csdb`・`suggest_fixes` は、文書の版と同じ版の XSD だけを使います。** これまでは、`xml_schema_flat/` が 1 つしか無いと、版を比べずにその XSD で検証していました。Issue 4.0 の文書が Issue 7 の XSD に通ると `valid` が返り、`verification.target.issue` と `verification.schema.issue` を見比べない限り、別の版で検証したことに気付けませんでした。
+- `list_schemas` の `example` は、見つかった先頭の版の文書を例にします。これまでは Issue 7 の文書に固定していました。
+
+### 追加
+
+- **`verification.schema.missingIssue`。** 文書の版と違う版の XSD しか無いときに、`{ "needed": "4.0", "found": ["7"] }` の形で返します。`needed` は文書の版で、この版の配布物が要ります。`schema.locate` にも同じ値を入れます。
+- **足りない版の配布物を置くまでの操作を、`_notes` に書きます。** 入手先（[S1000D Downloads](https://users.s1000d.org/)）、展開する場所（`S1000D_SPEC_DIR` の下）、`list_schemas` での確かめ方です。
+- **`verify_csdb` の `missingSchemaIssues` と `totals.schemaIssueMismatch`。** 足りない版ごとの文書の数（例: `[{ "needed": "4.0", "objects": 12 }]`）と、その合計です。`reportPath` の JSON にも入ります。
+- **`verification.schema.issueNotCompared`。** 文書の版か XSD の版が読めず、比べられないまま検証したときに付きます（`document` / `schema` / `both`）。`_notes` にも書きます。この場合は、これまでと同じく 1 つだけある XSD で検証します。
+- `validate_schema` に `issue` を渡して、文書に書かれた版と違う版の XSD で検証したときは、そのことを `_notes` に書きます。
+
+### テスト
+
+- 自作のテストを 3 件足し、1 件に確認を足しました（`src/server.test.ts`）。
+
 ## 0.12.0 (2026-11-29)
 
 配布物の中に、同じ版で中身の違う XSD が複数あるときの選び方を足しました（[shuji-bonji/s1000d-stack#25](https://github.com/shuji-bonji/s1000d-stack/issues/25)）。Issue 4.1 の配布物には、XML Schema Package・直下の `xml_schema_flat`・Patch 4.1.A の 3 組があります。

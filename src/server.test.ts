@@ -396,6 +396,63 @@ describe('S1000D_SPEC_DIR に自作の xml_schema_flat/ があるとき', () => 
     expect(broken.data.schema.state).toBe('not-run');
   });
 
+  it('文書の版と違う版の XSD しか無いと、検証せずに schema-not-found と足りない版、入手までの操作を返す（#33）', async () => {
+    // 置いてある XSD は Issue 7 だけ。文書は Issue 4.2
+    const xml42 = noteXml('2026').replace('S1000D_7/', 'S1000D_4-2/');
+    const r = await call('validate_schema', { xml: xml42 });
+    expect(r.isError).toBe(false);
+    expect(r.data.target.issue).toBe('4.2');
+    expect(r.data.schema.state).toBe('schema-not-found');
+    expect(r.data.schema.reason).toMatch(/^issue-mismatch/);
+    expect(r.data.schema.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect(r.data.schema.locate).toMatchObject({
+      reason: 'issue-mismatch',
+      missingIssue: { needed: '4.2', found: ['7'] },
+    });
+    expect(r.data.schema.xsdPath).toBeUndefined();
+    const note = (r.data._notes as string[]).find((n) => n.includes('NOT run'));
+    expect(note).toContain('Issue 4.2');
+    expect(note).toContain('https://users.s1000d.org/');
+    expect(note).toContain('list_schemas');
+    expect(note).toContain(`S1000D_SPEC_DIR=${specRoot}`);
+    // verify_data_module も同じ値と注記を返す
+    const v = await call('verify_data_module', { xml: xml42, skip: ['brex', 'references'] });
+    expect(v.data.verification.schema.state).toBe('schema-not-found');
+    expect(v.data.verification.schema.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect(v.data.schema.locate.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect((v.data._notes as string[]).some((n) => n.includes('NOT run'))).toBe(true);
+    // suggest_fixes も、検証していないことを同じ形で返す
+    const f = await call('suggest_fixes', { xml: xml42, skip: ['brex', 'references'] });
+    expect(f.data.verification.schema.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect((f.data._notes as string[]).some((n) => n.includes('NOT run'))).toBe(true);
+  });
+
+  it('validate_schema に issue を渡して別の版の XSD で検証したら、そのことを _notes に書く（#33）', async () => {
+    const xml42 = noteXml('2026').replace('S1000D_7/', 'S1000D_4-2/');
+    const r = await call('validate_schema', { xml: xml42, issue: '7' });
+    expect(r.data.target.issue).toBe('4.2');
+    expect(r.data.schema.state).toBe('valid');
+    expect(r.data.schema.issue).toBe('7');
+    const note = (r.data._notes as string[]).find((n) => n.includes('because "issue" was passed'));
+    expect(note).toContain('Issue 4.2');
+    expect(note).toContain('Issue 7');
+  });
+
+  it('文書の版が読めないときは、1 つだけある XSD で検証し、版を比べていないことを返す（#33）', async () => {
+    const noIssue = noteXml('2026').replace(
+      'http://example.test/S1000D_7/xml_schema_flat/note.xsd',
+      'note.xsd',
+    );
+    const r = await call('validate_schema', { xml: noIssue });
+    expect(r.data.schema.state).toBe('valid');
+    expect(r.data.schema.issueNotCompared).toBe('document');
+    expect((r.data._notes as string[]).some((n) => n.includes('were not compared'))).toBe(true);
+    // 版を比べられたときは付かない
+    const ok = await call('validate_schema', { xml: noteXml('2026') });
+    expect(ok.data.schema.issueNotCompared).toBeUndefined();
+    expect((ok.data._notes as string[]).some((n) => n.includes('were not compared'))).toBe(false);
+  });
+
   it('XSD の無い種類（descript）は xsd-not-found', async () => {
     const r = await call('verify_data_module', { path: dm, skip: ['brex', 'references'] });
     expect(r.data.verification.schema.state).toBe('schema-not-found');
@@ -540,6 +597,14 @@ describe('版（Issue）が混ざった CSDB（段階 2.5 の作業 8）', () =>
     expect(r.data.totals.schemaValid).toBe(1);
     expect(r.data.totals.schemaInvalid).toBe(1);
     expect(r.data.totals.schemaNotFound).toBe(1);
+    // 足りない版と、その版の文書の数（#33）
+    expect(v5.schema.missingIssue.needed).toBe('5');
+    expect([...v5.schema.missingIssue.found].sort()).toEqual(['4.2', '7']);
+    expect(r.data.totals.schemaIssueMismatch).toBe(1);
+    expect(r.data.missingSchemaIssues).toEqual([{ needed: '5', objects: 1 }]);
+    const note = (r.data._notes as string[]).find((n) => n.includes('NOT run'));
+    expect(note).toContain('Issue 5: 1 object(s)');
+    expect(note).toContain('https://users.s1000d.org/');
   });
 });
 

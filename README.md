@@ -13,7 +13,7 @@ An MCP server that lets an LLM know, with evidence, how far an S1000D® data mod
 | Tool | Description |
 |---|---|
 | `verify_data_module` | Validates one data module in the order well-formedness → XSD → BREX chain → references, and returns `verification` (the verification status) together with the details of each step (line numbers of XSD violations, locations of BREX violations, unresolved references and their reasons) |
-| `validate_schema` | Runs XSD validation only. The XSD to use is chosen from the file name in `xsi:noNamespaceSchemaLocation` and looked up under `xml_schema_flat/` below `S1000D_SPEC_DIR`. The issue is read from the `Issue number:` line at the top of `brex.xsd` |
+| `validate_schema` | Runs XSD validation only. The XSD to use is chosen from the file name in `xsi:noNamespaceSchemaLocation` and looked up under `xml_schema_flat/` below `S1000D_SPEC_DIR`. The issue is read from the `Issue number:` line at the top of `brex.xsd`. An XSD of an issue other than the document's is not used |
 | `check_references` | Collects references of 5 kinds (`dmRef` / `pmRef` / ICN / `internalRef` / `applicRefId`) and returns whether each target exists, with a reason. A `dmRef` to a chapter of the specification (model identification code `S1000D`) is not a broken reference, so it is reported separately |
 | `verify_csdb` | Validates the CSDB objects in a folder (DMC and PMC by default) in one run, and returns the verification status of each object and a count summary. Read the results in parts with `offset` / `limit`, and write the details to JSON with `reportPath` |
 | `suggest_fixes` | Runs the same verification as `verify_data_module` and returns fix candidates for each finding. The server decides the candidates and adds their origin (BREX rule ID, XSD definition, CSDB, ids in the document, ACT/CCT/PCT) and their certainty (`exact` / `several` / `none`). If `product` is given, applicability that cannot be decided because the product lacks a value also gets candidate values. It does not apply fixes |
@@ -24,11 +24,40 @@ An MCP server that lets an LLM know, with evidence, how far an S1000D® data mod
 
 | Field | Value | Meaning |
 |---|---|---|
-| `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD found and validated with 0 violations / violations found / XSD not found (reason in `reason`) / skipped with `skip` |
+| `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD found and validated with 0 violations / violations found / the XSD of the document's issue was not found and validation did not run (reason in `reason`; when the issue differs, `missingIssue` names the missing issue) / skipped with `skip` |
 | `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | 0 violations in every layer / violations found / an unresolved BREX or a rule that cannot be evaluated / skipped |
 | `references.state` | `resolved` / `unresolved` / `not-run` | 0 unresolved / unresolved references found / skipped |
 
 `schema-not-found` is not `valid`. It means that XSD validation did not run.
+
+### A document is not validated against the XSD of another issue
+
+Only the XSD of the same issue as the document (`S1000D_<issue>` in `xsi:noNamespaceSchemaLocation`) is used. When the document follows Issue 4.0 and only the Issue 7 distribution is present, validation is not run and the result looks like this. Passing the Issue 7 XSD does not show that an Issue 4.0 document follows Issue 4.0.
+
+```json
+{
+  "verification": {
+    "target": { "issue": "4.0" },
+    "schema": {
+      "state": "schema-not-found",
+      "reason": "issue-mismatch: The document follows S1000D Issue 4.0, but only XSD for Issue 7 was found. …",
+      "missingIssue": { "needed": "4.0", "found": ["7"] }
+    }
+  }
+}
+```
+
+Add the distribution of the issue in `missingIssue.needed` to validate the document.
+
+1. Get the distribution of that issue from [S1000D Downloads](https://users.s1000d.org/) (linked from [s1000d.org](https://s1000d.org/)).
+2. Extract its "XML Schema Package" zip into a folder under `S1000D_SPEC_DIR`. Several issues can sit side by side. The issue is read from `brex.xsd`, not from folder names.
+3. Call `list_schemas` and check that the issue is listed.
+4. Verify again.
+
+The same steps are written in `_notes` of the response. `verify_csdb` returns the number of documents per missing issue in `missingSchemaIssues` (for example `[{ "needed": "4.0", "objects": 12 }]`) and in `totals.schemaIssueMismatch`.
+
+> [!NOTE]
+> When the issue of the document or of the XSD cannot be read, the two cannot be compared. The only XSD present is then used, and `schema.issueNotCompared` (`document` / `schema` / `both`) is set. Whether that XSD is the one for the document's issue has not been checked.
 
 ## What it does not do
 

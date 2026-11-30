@@ -61,7 +61,7 @@ export const tools: ToolDefinition[] = [
   {
     name: 'validate_schema',
     description:
-      'Validate one document against the S1000D XML schema (XSD) named by its xsi:noNamespaceSchemaLocation. The XSD is taken from the xml_schema_flat/ folder found under S1000D_SPEC_DIR (the issue is read from brex.xsd there). Errors are libxml2 messages with line/column. Returns schema-not-found with a reason when no suitable XSD is available.',
+      'Validate one document against the S1000D XML schema (XSD) named by its xsi:noNamespaceSchemaLocation. The XSD is taken from the xml_schema_flat/ folder found under S1000D_SPEC_DIR (the issue is read from brex.xsd there). Errors are libxml2 messages with line/column. Only the XSD of the same issue as the document is used. When no XSD of that issue is available — including when only the schemas of another issue are present — validation is not run and the result is schema-not-found with a reason; schema.missingIssue {needed, found} then names the issue whose distribution is missing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -70,7 +70,7 @@ export const tools: ToolDefinition[] = [
         issue: {
           type: 'string',
           description:
-            'S1000D issue of the XSD to use when several xml_schema_flat/ folders exist (e.g. "7", "4.2"). Default: inferred from the schemaLocation URL.',
+            'S1000D issue of the XSD to validate against (e.g. "7", "4.2"). Default: the issue in the schemaLocation URL of the document. Pass it only when the user asks to validate against another issue on purpose; the result then says nothing about the issue the document itself declares.',
         },
         maxErrors: {
           type: 'number',
@@ -236,7 +236,7 @@ export const tools: ToolDefinition[] = [
   {
     name: 'list_schemas',
     description:
-      'Show which S1000D XML schema folders (xml_schema_flat/ containing brex.xsd) were found under S1000D_SPEC_DIR, with the issue read from brex.xsd and the schema names available. Use it to diagnose schema-not-found results.',
+      'Show which S1000D XML schema folders (xml_schema_flat/ containing brex.xsd) were found under S1000D_SPEC_DIR, with the issue read from brex.xsd and the schema names available. Use it to diagnose schema-not-found results, and to confirm that the schemas of a missing issue are found after the user has added that distribution.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];
