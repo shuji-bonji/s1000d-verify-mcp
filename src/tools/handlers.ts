@@ -14,6 +14,7 @@ import {
   isIssueString,
   S1000D_DOWNLOADS_URL,
   missingIssueHowTo,
+  brexIssueNotes,
   schemaIssueNotes,
   locateXsd,
   readDataModuleInfo,
@@ -172,6 +173,7 @@ function resultNotes(r: VerifyResult, ctx: ContextOptions): string[] {
     ...configNotes(ctx),
     ...schemaChoiceNotes(r),
     ...schemaIssueNotes(r.status.schema, specDir()),
+    ...brexIssueNotes(r.status.brex),
   ];
   if (r.status.schema.state === 'invalid') {
     notes.push(
@@ -336,6 +338,10 @@ async function verifyCsdbTool(args: Args) {
     brexPassed: 0,
     brexViolations: 0,
     brexIncomplete: 0,
+    /** 連鎖の中の既定 BREX の版が文書の版と違い、その層に照合しなかったもの（brex.missingIssue） */
+    brexIssueMismatch: 0,
+    /** 照合はしたが、連鎖が S1000D の既定 BREX に届かなかったもの（brex.defaultBrexReached が false で、見つからない BREX は無い） */
+    brexWithoutDefaultBrex: 0,
     referencesUnresolved: 0,
     unreadable: 0,
   };
@@ -361,6 +367,13 @@ async function verifyCsdbTool(args: Args) {
       if (r.status.brex.state === 'passed') totals.brexPassed++;
       else if (r.status.brex.state === 'violations') totals.brexViolations++;
       else if (r.status.brex.state === 'incomplete') totals.brexIncomplete++;
+      if (r.status.brex.missingIssue) totals.brexIssueMismatch++;
+      else if (
+        r.status.brex.defaultBrexReached === false &&
+        r.status.brex.unresolved.length === 0 &&
+        r.status.brex.layers > 0
+      )
+        totals.brexWithoutDefaultBrex++;
       if (r.status.references.state === 'unresolved') totals.referencesUnresolved++;
       if (args.reportPath) {
         full.push({
@@ -403,6 +416,16 @@ async function verifyCsdbTool(args: Args) {
         missingSchemaIssues.map((m) => m.needed),
         specDir(),
       )}`,
+    );
+  }
+  if (totals.brexIssueMismatch > 0) {
+    notes.push(
+      `BREX: for ${totals.brexIssueMismatch} object(s), the default BREX layer was NOT checked, because their BREX chain leads to the default BREX of another S1000D issue than the issue the object follows (results[].verification.brex.missingIssue; counted in totals.brexIssueMismatch). This is not a pass. Tell the user which objects these are; which BREX an object follows is the project's decision.`,
+    );
+  }
+  if (totals.brexWithoutDefaultBrex > 0) {
+    notes.push(
+      `BREX: for ${totals.brexWithoutDefaultBrex} object(s), the BREX chain does not reach an S1000D default BREX (it ends in a BREX that refers to itself or to no BREX). The layers in the chain were checked; the rules of the S1000D default BREX were not (counted in totals.brexWithoutDefaultBrex).`,
     );
   }
   if (offset + page.length < objects.length) {

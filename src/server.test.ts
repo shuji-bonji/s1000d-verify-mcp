@@ -115,6 +115,10 @@ describe('S1000D_SPEC_DIR が無いとき', () => {
     expect(v.brex.layers).toBe(2); // KENBAIKI → KBWORKS（自己参照で終端）
     expect(['passed', 'violations']).toContain(v.brex.state);
     expect(v.brex.unresolved).toEqual([]);
+    // 連鎖が S1000D の既定 BREX に届いていないことを、項目と注記で知らせる（#34）
+    expect(v.brex.defaultBrexReached).toBe(false);
+    expect(v.brex.missingIssue).toBeUndefined();
+    expect(r.data._notes.join(' ')).toContain('does not reach an S1000D default BREX');
     expect(v.references.state).toBe('unresolved'); // ICN のファイルはフィクスチャに無い
     expect(r.data.brex.layers).toHaveLength(2);
     expect(
@@ -205,6 +209,10 @@ describe('S1000D_SPEC_DIR が無いとき', () => {
     expect(r.data.page).toEqual({ offset: 0, returned: 3, total: 3 });
     expect(r.data.totals.verified).toBe(3);
     expect(r.data.totals.schemaNotFound).toBe(3);
+    // フィクスチャの連鎖は、自作の BREX で終わる（#34）
+    expect(r.data.totals.brexIssueMismatch).toBe(0);
+    expect(r.data.totals.brexWithoutDefaultBrex).toBeGreaterThanOrEqual(1);
+    expect(r.data._notes.join(' ')).toContain('does not reach an S1000D default BREX');
     expect(r.data.results.every((x: { verification?: unknown }) => x.verification)).toBe(true);
     const paged = await call('verify_csdb', { csdbDirs: [fixtures], limit: 2 });
     expect(paged.data.page.returned).toBe(2);

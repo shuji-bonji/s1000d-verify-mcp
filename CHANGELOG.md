@@ -1,6 +1,29 @@
 # Changelog
 
-## 0.14.0 (2026-13-02)
+## 0.15.0 (2026-12-01)
+
+既定 BREX を、文書の S1000D の版に合わせて扱います（[shuji-bonji/s1000d-stack#34](https://github.com/shuji-bonji/s1000d-stack/issues/34)）。依存の `@shuji-bonji/s1000d-core` を `^0.27.0` に上げました。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - 文書か、連鎖の中の BREX が、文書と違う S1000D の版の既定 BREX を `brexDmRef` で指しているとき、その既定 BREX には照合しません。`verification.brex.state` は、これまでの `passed`（または `violations`）ではなく `incomplete` になり、`verification.brex.missingIssue`（例: `{ "needed": "4.2", "found": ["7"] }`）が付きます。
+> - `verification.brex` に `defaultBrexReached` が増えます。連鎖が、自分自身を参照する自作の BREX で終わるときは `false` で、`state` は `passed` のままです。`_notes` に、既定 BREX の決まりには照合していないことを書きます。
+
+### 変更
+
+- **違う版の既定 BREX には照合しません**（s1000d-core 0.27.0）。既定 BREX は、その版の仕様書の決まりを書いたもので、版ごとに DMC が違います。違う版の既定 BREX に通っても、文書の版の決まりに沿っていることは分からないためです。版は、パッチを外した元の版で比べます（`4.1` の文書と、`S1000D_4-1-A` を宣言する既定 BREX は同じ版です）。プロジェクトの BREX が文書と違う版のスキーマで書かれていても、照合します。
+- `verify_data_module`・`suggest_fixes` の `_notes` に、上の 2 つの場合の文を足します。
+
+### 追加
+
+- `verify_csdb` の `totals.brexIssueMismatch`（違う版の既定 BREX に照合しなかった件数）と `totals.brexWithoutDefaultBrex`（連鎖が既定 BREX に届かなかった件数）。1 件以上あれば、`_notes` にも書きます。
+
+### テスト
+
+- `src/server.test.ts` の 2 件に、`defaultBrexReached` と注記の確認を足しました。
+
+## 0.14.0 (2026-12-01)
 
 英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して扱います（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)）。依存の `@shuji-bonji/s1000d-core` を `^0.26.0` に上げました。
 
