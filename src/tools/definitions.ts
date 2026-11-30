@@ -70,7 +70,7 @@ export const tools: ToolDefinition[] = [
         issue: {
           type: 'string',
           description:
-            'S1000D issue of the XSD to validate against (e.g. "7", "4.2"). Default: the issue in the schemaLocation URL of the document. Pass it only when the user asks to validate against another issue on purpose; the result then says nothing about the issue the document itself declares.',
+            'S1000D issue of the XSD to validate against (e.g. "7", "4.2", or a patch such as "4.0.2" or "4.1.A"; a patch is a different issue from the issue it patches). Default: the issue in the schemaLocation URL of the document. Pass it only when the user asks to validate against another issue on purpose; the result then says nothing about the issue the document itself declares.',
         },
         maxErrors: {
           type: 'number',

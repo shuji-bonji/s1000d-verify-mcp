@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0 (2026-13-02)
+
+英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して扱います（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)）。依存の `@shuji-bonji/s1000d-core` を `^0.26.0` に上げました。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。Issue 4.1 の配布物を置いた環境が対象です。
+>
+> - `S1000D_4-1-A` を宣言した文書（配布物では、Patch 4.1.A・B・C・E の既定 BREX）は、`target.issue` と `schema.issue` が `4.1` ではなく `4.1.A` になり、Patch 4.1.A の XSD だけで検証します。Patch 4.1.A の XSD を置いていなければ、`schema-not-found`（`missingIssue.needed` は `4.1.A`）になります。
+> - `S1000D_4-1` を宣言した文書は、Patch 4.1.A の XSD を使わなくなります。`S1000D_SCHEMA_DIR`（設定ファイルの `schemaDirs`）で Patch 4.1.A のフォルダーを選んでいても同じです。Patch 4.1.A の XSD で確かめたいときは、引数 `issue: "4.1.A"` を渡します。
+> - `list_schemas` は、Patch 4.1.A のフォルダーの `issue` を `4.1.A` と返します。
+>
+> 数字のパッチ（`4.0.1`・`4.0.2`）と、Issue 4.2・7 の結果は変わりません。
+
+### 変更
+
+- 文書の版と XSD の版を、パッチの英字まで比べます（s1000d-core 0.26.0）。`4.1` と `4.1.A` は別の版です。
+- 足りない版がパッチのとき（`4.1.A`・`4.0.2`）、`_notes` の案内に、その XSD が元の版の配布物の「Patches」の中にあることを書きます。
+- `validate_schema` の引数 `issue` の説明に、パッチの版の書き方（`"4.0.2"`・`"4.1.A"`）を足しました。
+
 ## 0.13.0 (2026-11-30)
 
 文書の版と違う版の XSD では、検証しないようにしました（[shuji-bonji/s1000d-stack#33](https://github.com/shuji-bonji/s1000d-stack/issues/33)）。依存の `@shuji-bonji/s1000d-core` を `^0.25.0` に上げました。
