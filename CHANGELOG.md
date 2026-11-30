@@ -2,7 +2,7 @@
 
 ## 0.13.0 (2026-11-30)
 
-文書の版と違う版の XSD では、検証しないようにしました（[shuji-bonji/s1000d-stack#33](https://github.com/shuji-bonji/s1000d-stack/issues/33)）。依存の `@shuji-bonji/s1000d-core` を `^0.24.0` に上げました。
+文書の版と違う版の XSD では、検証しないようにしました（[shuji-bonji/s1000d-stack#33](https://github.com/shuji-bonji/s1000d-stack/issues/33)）。依存の `@shuji-bonji/s1000d-core` を `^0.25.0` に上げました。
 
 > [!IMPORTANT]
 > 既存の結果が変わります。配布物を 1 つの版しか置いていない環境で、別の版の文書を検証すると、これまでは `schema.state` が `valid` か `invalid` でしたが、`schema-not-found` になります。たとえば、Issue 7 の配布物だけを置いて Issue 4.0 の文書を検証していた場合です。文書の版の配布物を `S1000D_SPEC_DIR` の下に置くと、検証します。
