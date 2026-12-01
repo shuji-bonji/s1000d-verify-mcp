@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.16.0 (2026-12-02)
+
+`brexDmRef` に発行番号（`issueInfo`）が書かれているとき、その発行番号の BREX で照合します（[shuji-bonji/s1000d-stack#37](https://github.com/shuji-bonji/s1000d-stack/issues/37)、D-48）。発行番号は、S1000D の版（Issue）ではなく、BREX のデータモジュール自身の版です。依存の `@shuji-bonji/s1000d-core` を `^0.28.0` に上げました。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - **`brexDmRef` が、いちばん新しい版でない BREX を指している文書。** これまでは、`brexDmRef` の発行番号を見ずに、同じ DMC の BREX のうち発行番号のいちばん大きいものに照合していました。これからは、書かれた発行番号の BREX に照合します。Issue 4.0 の配布物では、`brexDmRef` を持つ 194 件のうち 72 件で、違反の数が変わりました。
+> - `brexDmRef` に発行番号が無い文書と、書かれた発行番号の BREX が無い文書は、これまでどおり発行番号のいちばん大きいものに照合します。
+
+- `verification.brex` に `layerIssues[]` が増えます。照合した層ごとに、`brexDmRef` が指した発行番号（`requested`）と、照合に使った発行番号（`used`）を、`004-00` の形で返します。
+- 次の 3 つの場合は、`layerIssues[]` の項目と `_notes` で知らせます。`brex.state` は変えません（`passed` のままです）。
+  - 指した発行番号の BREX が無く、別の版で照合した（`requestedNotFound`）。
+  - 照合に使った版より新しい版が CSDB にある（`newerIssue`）。古い版に通っても、新しい版の決まりに沿っていることは分かりません。
+  - 作業中の版（`inWork` が `00` でない）の BREX で照合した（`inWork`）。
+- 連鎖の 2 層目以降（BREX が持つ `brexDmRef`）にも、同じ決まりを当てます。
+- `verify_csdb` の `totals` に、`brexRequestedIssueNotFound`・`brexNewerIssueAvailable`・`brexInWork`（当てはまる層を持つ文書の数）が増えます。1 件以上あれば `_notes` にも書きます。`reportPath` に書く結果の `brex.layers[]` には `selection` が増えます。
+- 修正: 1 回の呼び出しの中で BREX を覚える処理が、DMC だけを鍵にしていました。発行番号も鍵に入れました。
+
 ## 0.15.0 (2026-12-01)
 
 既定 BREX を、文書の S1000D の版に合わせて扱います（[shuji-bonji/s1000d-stack#34](https://github.com/shuji-bonji/s1000d-stack/issues/34)）。依存の `@shuji-bonji/s1000d-core` を `^0.27.0` に上げました。

@@ -96,6 +96,8 @@ function trimBrex(report: BrexCheckReport | undefined, maxPerLayer: number) {
       brex: { dmCode: formatDmc(l.brex.dmCode), issueInfo: l.brex.issueInfo, title: l.brex.title },
       evaluatedRules: l.evaluatedRules,
       violationCount: l.violations.length,
+      // brexDmRef が指した発行番号と、照合に使った発行番号（shuji-bonji/s1000d-stack#37）
+      ...(l.selection ? { selection: l.selection } : {}),
       violations: l.violations.slice(0, maxPerLayer),
       skipped: l.skipped,
       manualChecks: l.manualChecks,
@@ -342,6 +344,12 @@ async function verifyCsdbTool(args: Args) {
     brexIssueMismatch: 0,
     /** 照合はしたが、連鎖が S1000D の既定 BREX に届かなかったもの（brex.defaultBrexReached が false で、見つからない BREX は無い） */
     brexWithoutDefaultBrex: 0,
+    /** brexDmRef が指した発行番号の BREX が無く、別の版で照合した層を持つもの（brex.layerIssues[].requestedNotFound） */
+    brexRequestedIssueNotFound: 0,
+    /** 照合に使った BREX より新しい版が CSDB にある層を持つもの（brex.layerIssues[].newerIssue） */
+    brexNewerIssueAvailable: 0,
+    /** 作業中の版の BREX で照合した層を持つもの（brex.layerIssues[].inWork） */
+    brexInWork: 0,
     referencesUnresolved: 0,
     unreadable: 0,
   };
@@ -374,6 +382,11 @@ async function verifyCsdbTool(args: Args) {
         r.status.brex.layers > 0
       )
         totals.brexWithoutDefaultBrex++;
+      const layerIssues = r.status.brex.layerIssues ?? [];
+      if (layerIssues.some((l) => l.requestedNotFound)) totals.brexRequestedIssueNotFound++;
+      if (layerIssues.some((l) => l.newerIssue !== undefined && !l.requestedNotFound))
+        totals.brexNewerIssueAvailable++;
+      if (layerIssues.some((l) => l.inWork)) totals.brexInWork++;
       if (r.status.references.state === 'unresolved') totals.referencesUnresolved++;
       if (args.reportPath) {
         full.push({
@@ -428,6 +441,21 @@ async function verifyCsdbTool(args: Args) {
       `BREX: for ${totals.brexWithoutDefaultBrex} object(s), the BREX chain does not reach an S1000D default BREX (it ends in a BREX that refers to itself or to no BREX). The layers in the chain were checked; the rules of the S1000D default BREX were not (counted in totals.brexWithoutDefaultBrex).`,
     );
   }
+  if (totals.brexRequestedIssueNotFound > 0) {
+    notes.push(
+      `BREX: for ${totals.brexRequestedIssueNotFound} object(s), a brexDmRef in the chain names an issue of a BREX that was not found, and the newest issue of that BREX was used instead (results[].verification.brex.layerIssues[].requestedNotFound; counted in totals.brexRequestedIssueNotFound). Their BREX result is against the issue used, not the issue named. Tell the user which objects these are.`,
+    );
+  }
+  if (totals.brexNewerIssueAvailable > 0) {
+    notes.push(
+      `BREX: for ${totals.brexNewerIssueAvailable} object(s), a BREX in the chain was checked at the issue named by the brexDmRef, and a newer issue of that BREX is also in the CSDB and was NOT used (results[].verification.brex.layerIssues[].newerIssue; counted in totals.brexNewerIssueAvailable). Their BREX result does not show that they follow the rules of the newer issue. Tell the user; whether a brexDmRef should name the newer issue is the project's decision.`,
+    );
+  }
+  if (totals.brexInWork > 0) {
+    notes.push(
+      `BREX: for ${totals.brexInWork} object(s), a BREX in the chain was checked at an in-work issue (results[].verification.brex.layerIssues[].inWork; counted in totals.brexInWork). The rules of an in-work BREX are not released and can still change.`,
+    );
+  }
   if (offset + page.length < objects.length) {
     notes.push(
       `Only ${page.length} of ${objects.length} objects were verified in this call. Continue with offset=${offset + page.length}.`,
@@ -448,8 +476,9 @@ async function verifyCsdbTool(args: Args) {
 /** 1 回の呼び出しの中で同じ BREX を 2 度読まないための解決器（検証と修正提案の両方で連鎖をたどるため） */
 function memoResolver(inner: BrexResolver): BrexResolver {
   const cache = new Map<string, Promise<BrexDocument | undefined>>();
-  return (ref) => {
-    const key = formatDmc(ref.dmCode);
+  const resolver: BrexResolver = (ref) => {
+    // brexDmRef が発行番号を指していれば、その版の BREX が返る。版も鍵に入れる（shuji-bonji/s1000d-stack#37）
+    const key = `${formatDmc(ref.dmCode)}_${ref.issueInfo ? `${ref.issueInfo.issueNumber}-${ref.issueInfo.inWork}` : ''}`;
     let hit = cache.get(key);
     if (!hit) {
       hit = Promise.resolve(inner(ref));
@@ -457,6 +486,9 @@ function memoResolver(inner: BrexResolver): BrexResolver {
     }
     return hit;
   };
+  // 「もっと新しい版がある」を知らせるのに使う。包んだ解決器が持っていれば、そのまま渡す
+  if (inner.availableIssues) resolver.availableIssues = inner.availableIssues;
+  return resolver;
 }
 
 function stringRecord(v: unknown): Record<string, string> {
