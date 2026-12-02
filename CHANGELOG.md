@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.17.0 (2026-12-03)
+
+データモジュール・パブリケーションモジュール・コメント以外の文書も、状態部の `brexDmRef` を読んで BREX に照合します（[shuji-bonji/s1000d-stack#39](https://github.com/shuji-bonji/s1000d-stack/issues/39)、D-50）。依存の `@shuji-bonji/s1000d-core` を `^0.29.0` に上げました。コードの変更は、依存の更新だけです。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - **DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージで、`brexDmRef` を持つ文書。** これまでは、状態部の `brexDmRef` を読んでおらず、`brex.state` は `not-run`（理由は `no brexDmRef in the document and no BREX layer was given`）でした。これからは、データモジュールと同じように連鎖をたどって照合し、`passed`・`violations`・`incomplete` のどれかになります。
+> - `verify_csdb` の `totals.brexPassed`・`brexViolations`・`brexIncomplete` に、これらの文書が数えられるようになります。
+> - `verify_data_module` の `brex.passed`（`detail` の側）は、照合した層が 1 つも無いとき、`true` から `false` になります。`verification.brex.state` は、これまでどおり `not-run` です。
+
+- **`brexDmRef` の無い文書の `not-run`。** `verification.brex` に `noBrexDmRef` が増えます。`brex.state` が `not-run` で、文書に `brexDmRef` が無かったときだけ付きます。
+  - `optional`: IMF。XSD は、`imfStatus` の `brexDmRef` を省くことを認めています。誤りではありません。
+  - `not-in-schema`: Issue 4.0 系の、データモジュール以外の文書。XSD に `brexDmRef` を置く場所がありません。誤りではありません。
+  - `missing`: それ以外。XSD は `brexDmRef` を求めています。
+- `brex.reason` は、`optional` と `not-in-schema` のとき、`brexDmRef` が無いことが誤りではないと分かる文を続けます。文の先頭は、これまでと同じ `no brexDmRef in the document and no BREX layer was given` です。
+- `brexDmRef` の無い IMF は、既定 BREX に照合しません。どの BREX に従うかはプロジェクトの決定です。
+
 ## 0.16.0 (2026-12-02)
 
 `brexDmRef` に発行番号（`issueInfo`）が書かれているとき、その発行番号の BREX で照合します（[shuji-bonji/s1000d-stack#37](https://github.com/shuji-bonji/s1000d-stack/issues/37)、D-48）。発行番号は、S1000D の版（Issue）ではなく、BREX のデータモジュール自身の版です。依存の `@shuji-bonji/s1000d-core` を `^0.28.0` に上げました。

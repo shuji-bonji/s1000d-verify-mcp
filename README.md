@@ -25,7 +25,7 @@ An MCP server that lets an LLM know, with evidence, how far an S1000D® data mod
 | Field | Value | Meaning |
 |---|---|---|
 | `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD found and validated with 0 violations / violations found / the XSD of the document's issue was not found and validation did not run (reason in `reason`; when the issue differs, `missingIssue` names the missing issue) / skipped with `skip` |
-| `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | 0 violations in every layer / violations found / an unresolved BREX or a rule that cannot be evaluated / skipped |
+| `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | 0 violations in every layer / violations found / an unresolved BREX or a rule that cannot be evaluated / skipped, or no layer was checked (the document has no `brexDmRef`; when `noBrexDmRef` is `optional` (an IMF) or `not-in-schema` (a document other than a data module in Issue 4.0), its absence is not an error) |
 | `references.state` | `resolved` / `unresolved` / `not-run` | 0 unresolved / unresolved references found / skipped |
 
 `schema-not-found` is not `valid`. It means that XSD validation did not run.

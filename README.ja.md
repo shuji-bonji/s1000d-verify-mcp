@@ -25,7 +25,7 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 | 項目 | 値 | 意味 |
 |---|---|---|
 | `schema.state` | `valid` / `invalid` / `schema-not-found` / `not-run` | XSD を見つけて検証し違反 0 / 違反あり / 文書の版の XSD が見つからず検証していない（`reason` に理由、版が違うときは `missingIssue` に足りない版）/ `skip` で省いた |
-| `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | すべての層で違反 0 / 違反あり / 未解決の BREX か評価できないルールがある / 省いた |
+| `brex.state` | `passed` / `violations` / `incomplete` / `not-run` | すべての層で違反 0 / 違反あり / 未解決の BREX か評価できないルールがある / 省いた、または照合した層が無い（文書に `brexDmRef` が無い。`noBrexDmRef` が `optional`（IMF）か `not-in-schema`（Issue 4.0 系のデータモジュール以外）なら、無いことは誤りではない） |
 | `references.state` | `resolved` / `unresolved` / `not-run` | 未解決 0 / 未解決あり / 省いた |
 
 `schema-not-found` は `valid` ではありません。XSD 検証が行われなかったことを表します。
