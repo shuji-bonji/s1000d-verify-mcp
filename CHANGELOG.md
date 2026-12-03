@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.0 (2026-12-04)
+
+`target` に、DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージの識別が入るようになりました（[shuji-bonji/s1000d-stack#41](https://github.com/shuji-bonji/s1000d-stack/issues/41)、D-51）。依存の `@shuji-bonji/s1000d-core` を `^0.30.0` に上げました。
+
+これまで、これらの文書の `target` は、`path`・`schemaName`・`issue` だけでした。XML を文字列で渡すと `path` も無く、どの文書の結果かを応答から読み取れませんでした。
+
+欄が増えるだけで、いまある欄の値は変わりません。
+
+- `verification.target`（`verify_data_module`・`suggest_fixes`・`verify_csdb`・`validate_schema` の `target`）に、文書の種類ごとのコードが入ります。`dmCode`・`pmCode`・`commentCode` と同じく、属性のオブジェクトです。
+  - `dmlCode`・`ddnCode`・`updateCode`（`objectIdentCode` と、`dmCode` と同じ 11 個の属性）・`scormContentPackageCode`
+  - `imfCode` は文字列です。`imfCode/@imfIdentIcn` に書かれた値のまま返します。
+- `verification.target.issueInfo` が、DML・UPF・IMF・SCORM コンテンツパッケージでも入ります。DDN と comment は、識別に `issueInfo` がありません。
+- `verify_data_module` の `brex.target` にも、同じコードと `issueInfo` が入ります。`issueInfo` は、データモジュールとパブリケーションモジュールでも入ります。
+- `check_references` の `target` が、`verification.target` と同じ識別を返すようになりました。これまでは `dmCode` だけで、パブリケーションモジュールと comment でもコードが入らず、発行番号はどの文書でも入っていませんでした。
+- コードは、ファイル名ではなく、文書の識別の要素から読みます。コードの要素が無い、または属性が欠けている文書では、その欄を付けません。
+
+### テスト
+
+- 自作のテストを 2 件足しました（`src/server.test.ts`）。
+
 ## 0.17.0 (2026-12-03)
 
 データモジュール・パブリケーションモジュール・コメント以外の文書も、状態部の `brexDmRef` を読んで BREX に照合します（[shuji-bonji/s1000d-stack#39](https://github.com/shuji-bonji/s1000d-stack/issues/39)、D-50）。依存の `@shuji-bonji/s1000d-core` を `^0.29.0` に上げました。コードの変更は、依存の更新だけです。

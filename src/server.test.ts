@@ -783,3 +783,58 @@ describe('brexDmRef が指す発行番号（shuji-bonji/s1000d-stack#37）', () 
     expect(r.data._notes.join(' ')).toContain('totals.brexNewerIssueAvailable');
   });
 });
+
+describe('target に、DM 以外の文書の識別が入る（#41）', () => {
+  const dmlPath = join(fixtures, 'DML-KENBAIKI-K0001-S-2026-00001_001-00.XML');
+  const ddnPath = join(fixtures, 'DDN-KENBAIKI-K0001-K0002-2026-00001.XML');
+  const dmlCode = {
+    modelIdentCode: 'KENBAIKI',
+    senderIdent: 'K0001',
+    dmlType: 's',
+    yearOfDataIssue: '2026',
+    seqNumber: '00001',
+  };
+
+  it('verify_data_module: XML を文字列で渡しても、verification.target と brex.target にコードと発行番号が入る', async () => {
+    const r = await call('verify_data_module', {
+      xml: readFileSync(dmlPath, 'utf8'),
+      csdbDirs: [fixtures],
+      skip: ['schema', 'references'],
+    });
+    expect(r.data.verification.target).toMatchObject({
+      dmlCode,
+      issueInfo: { issueNumber: '001', inWork: '00' },
+      schemaName: 'dml',
+    });
+    expect(r.data.verification.target.path).toBeUndefined();
+    expect(r.data.brex.target).toMatchObject({
+      dmlCode,
+      issueInfo: { issueNumber: '001', inWork: '00' },
+    });
+  });
+
+  it('check_references: target は verify_data_module と同じ識別を返す（DDN は ddnCode、発行番号は無い）', async () => {
+    const ddn = await call('check_references', { path: ddnPath });
+    expect(ddn.data.target).toMatchObject({
+      ddnCode: {
+        modelIdentCode: 'KENBAIKI',
+        senderIdent: 'K0001',
+        receiverIdent: 'K0002',
+        yearOfDataIssue: '2026',
+        seqNumber: '00001',
+      },
+      schemaName: 'ddn',
+      path: ddnPath,
+    });
+    expect('issueInfo' in ddn.data.target).toBe(false);
+    const dml = await call('check_references', { path: dmlPath });
+    expect(dml.data.target).toMatchObject({
+      dmlCode,
+      issueInfo: { issueNumber: '001', inWork: '00' },
+    });
+    // データモジュールでは dmCode と発行番号
+    const d = await call('check_references', { path: dm });
+    expect(d.data.target.dmCode.modelIdentCode).toBe('KENBAIKI');
+    expect(d.data.target.issueInfo).toEqual({ issueNumber: '002', inWork: '01' });
+  });
+});

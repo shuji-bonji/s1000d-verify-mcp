@@ -12,7 +12,7 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 
 | ツール | 内容 |
 |---|---|
-| `verify_data_module` | データモジュール 1 件を、整形式 → XSD → BREX の連鎖 → 参照の順に検証し、`verification`（検証状態）と各工程の詳細（XSD 違反の行番号、BREX 違反の箇所、未解決の参照と理由）を返します |
+| `verify_data_module` | データモジュール 1 件を、整形式 → XSD → BREX の連鎖 → 参照の順に検証し、`verification`（検証状態）と各工程の詳細（XSD 違反の行番号、BREX 違反の箇所、未解決の参照と理由）を返します。`verification.target` には、検証した文書の識別が入ります。データモジュールは `dmCode`、それ以外は `pmCode`・`commentCode`・`dmlCode`・`ddnCode`・`updateCode`・`imfCode`・`scormContentPackageCode` のどれかで、発行番号は `issueInfo` です |
 | `validate_schema` | XSD 検証だけを行います。使う XSD は `xsi:noNamespaceSchemaLocation` のファイル名で決め、`S1000D_SPEC_DIR` の下の `xml_schema_flat/` から探します。版は `brex.xsd` 冒頭の `Issue number:` から読みます。文書の版と違う版の XSD は使いません |
 | `check_references` | 参照を 5 種類（`dmRef` / `pmRef` / ICN / `internalRef` / `applicRefId`）集め、参照先の有無を理由付きで返します。仕様書の章への `dmRef`（モデル識別コード `S1000D`）は参照切れではないので別枠にします |
 | `verify_csdb` | フォルダーの中の CSDB オブジェクト（既定は DMC と PMC）をまとめて検証し、1 件ごとの検証状態と件数の集計を返します。`offset` / `limit` で分けて読み、`reportPath` で詳細を JSON に書き出せます |

@@ -18,6 +18,7 @@ import {
   schemaIssueNotes,
   locateXsd,
   readDataModuleInfo,
+  readTargetIdent,
   readDdn,
   readDml,
   reconcileDdn,
@@ -299,7 +300,8 @@ async function checkReferencesTool(args: Args) {
   const max = int(args.maxItems, LIMITS.defaultUnresolvedRefs, 1, 5000);
   return {
     target: {
-      dmCode: info.identAndStatus?.dmCode,
+      // verify_data_module の verification.target と同じ識別（dmodule 以外はその文書のコードと発行番号。#41）
+      ...readTargetIdent(info, parsed.document),
       schemaName: info.schemaName,
       issue: info.issue,
       path,
