@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.20.0 (2026-12-12)
+
+場所の設定を目的ごとに分けた `@shuji-bonji/s1000d-core` 0.32.0 に合わせました。依存を `^0.32.0` に上げました。**破壊的な変更です。**
+
+- ツールの引数 `csdbDirs` と、`verify_csdb` の `reportPath` を廃止しました。渡すと `argument-removed` を返します（何も読み書きしません）。
+- `verify_csdb` のレポートは、`reportFile`（レポートの出力先 `S1000D_REPORT_DIR`・`reportDir` の中のファイル名。サブフォルダー可。例 `2026-12-12/csdb.json`）に書きます。サブフォルダーはサーバーが作ります。同じ名前のファイルがあれば、検証を始める前に `report-exists` で断ります。上書きは `overwrite: true` のときだけです。応答の `reportPath` には、書いたファイルの絶対パスが入ります。出力先が未設定なら `report-dir-not-set`、ファイル名の形が違えば `invalid-report-file` です。
+- `path`（と `reconcile_dml` などのパスの引数）は、入力の置き場所か CSDB の中に限ります。相対パスはその中を基準に解きます。外は `outside-locations`、未設定は `locations-not-set` です。
+- 場所を設定していないときは、起動時の標準エラーと instructions の先頭で知らせます。
+- `annotations` を付けました。`verify_csdb` はレポートを書くので `readOnlyHint: false`・`destructiveHint: true`、ほかは `readOnlyHint: true` です。
+- `src/allowed-dirs.test.ts` を `src/locations.test.ts` に置き換えました。
+
+### 移行の手順
+
+1. CSDB を設定します。環境変数 `S1000D_CSDB_DIR`、または設定ファイル `~/.config/s1000d-stack/config.json` の `"csdbDirs": ["/absolute/csdb"]`。ツールの引数 `csdbDirs` に渡していたフォルダーを、ここに書きます。
+2. CSDB の外のファイル（下書きの JSON・マニュアル・素材・レビューを頼まれた DM の写しなど）をツールに読ませるなら、入力の置き場所を設定します。`S1000D_INPUT_DIRS`（OS のパスの区切り文字で区切る）、または `"inputDirs": [...]`。読むだけの場所で、writer はここへ書き戻しません。
+3. verify の `verify_csdb` でレポートをファイルに書き出すなら、レポートの出力先を設定します。`S1000D_REPORT_DIR`、または `"reportDir": "/absolute/reports"`。引数は `reportPath`（パス）から `reportFile`（出力先の中のファイル名。例 `2026-12-12/csdb.json`）に変わります。
+4. `S1000D_ALLOWED_DIRS` と設定ファイルの `allowedDirs` を消します。もう読みません（残っていると、起動時と instructions の先頭で知らせます）。
+5. MCP クライアントを起動し直します。
+
+設定ファイルの相対パスは、設定ファイルのあるフォルダーを基準に解きます。環境変数と設定ファイルの両方にあれば、環境変数が勝ちます。
+
 ## 0.19.0 (2026-12-11)
 
 依存の `@shuji-bonji/s1000d-core` を `^0.31.0` に上げました。

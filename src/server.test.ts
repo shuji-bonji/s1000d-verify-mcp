@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
@@ -27,8 +27,23 @@ const dm = join(fixtures, 'DMC-KENBAIKI-A-10-20-00-00A-040A-D_002-01_JA-JP.XML')
 let client: Client;
 let specRoot: string;
 
+/**
+ * ツールを呼ぶ。引数の csdbDirs は廃止したので、テストの中で渡した csdbDirs は、その呼び出しの間だけ
+ * S1000D_CSDB_DIR に置き換える（CSDB は起動時の設定だけで決まる。設定は呼び出しごとに読み直される）
+ */
 async function call(name: string, args: Record<string, unknown>) {
-  const res = await client.callTool({ name, arguments: args });
+  const { csdbDirs, ...rest } = args;
+  const saved = process.env.S1000D_CSDB_DIR;
+  if (Array.isArray(csdbDirs)) process.env.S1000D_CSDB_DIR = (csdbDirs as string[]).join(delimiter);
+  let res;
+  try {
+    res = await client.callTool({ name, arguments: rest });
+  } finally {
+    if (Array.isArray(csdbDirs)) {
+      if (saved === undefined) delete process.env.S1000D_CSDB_DIR;
+      else process.env.S1000D_CSDB_DIR = saved;
+    }
+  }
   const text =
     (res.content as { type: string; text: string }[]).find((c) => c.type === 'text')?.text ?? '{}';
   let data: Record<string, unknown>;
@@ -62,6 +77,8 @@ beforeAll(async () => {
   delete process.env.S1000D_CSDB_DIR;
   // 開発機の ~/.config/s1000d-stack/config.json を読まないよう、存在しない場所に向ける
   process.env.S1000D_CONFIG = join(tmpdir(), 's1000d-no-such-config.json');
+  // テストデータと一時フォルダーのファイルを、引数の path で読めるようにする（入力の置き場所）
+  process.env.S1000D_INPUT_DIRS = [fixtures, tmpdir()].join(delimiter);
   specRoot = mkdtempSync(join(tmpdir(), 's1000d-verify-mcp-'));
   const flat = join(specRoot, 'schema package', 'xml_schema_flat');
   mkdirSync(flat, { recursive: true });
@@ -346,7 +363,7 @@ describe('S1000D_SPEC_DIR が無いとき', () => {
   it('CSDB も指定も無い verify_csdb は no-csdb（isError ではなく、writer と同じ形）', async () => {
     const r = await call('verify_csdb', {});
     expect(r.isError).toBe(false);
-    expect(r.data.error).toMatchObject({ code: 'no-csdb', path: '/csdbDirs' });
+    expect(r.data.error).toMatchObject({ code: 'no-csdb', path: '/' });
     expect(r.data.error.detail).toContain('S1000D_CSDB_DIR');
   });
 
@@ -363,7 +380,7 @@ describe('S1000D_SPEC_DIR が無いとき', () => {
     expect(none.data.error).toMatchObject({ code: 'input-error', path: '/path' });
   });
 
-  it('存在しない csdbDirs だけを渡すと no-csdb になり、詳細にそのフォルダーを書く（#4）', async () => {
+  it('S1000D_CSDB_DIR が存在しないフォルダーだけなら no-csdb になり、詳細にそのフォルダーを書く（#4）', async () => {
     const nowhere = join(tmpdir(), 's1000d-verify-mcp-no-such-csdb');
     const r = await call('verify_csdb', { csdbDirs: [nowhere] });
     expect(r.data.error.code).toBe('no-csdb');
@@ -505,7 +522,7 @@ describe('設定ファイル（~/.config/s1000d-stack/config.json の代わり�
     expect(refs.data.searched).toEqual([fixtures]);
   });
 
-  it('csdbDirs を渡すと設定ファイルの csdbDirs は使わず、存在しないフォルダーは _notes で知らせる（#4）', async () => {
+  it('S1000D_CSDB_DIR は設定ファイルの csdbDirs より優先し、存在しないフォルダーは _notes で知らせる（#4。引数の csdbDirs は廃止）', async () => {
     delete process.env.S1000D_SPEC_DIR;
     clearCaches();
     const other = mkdtempSync(join(tmpdir(), 's1000d-verify-mcp-other-'));
@@ -514,7 +531,7 @@ describe('設定ファイル（~/.config/s1000d-stack/config.json の代わり�
     expect(refs.data.searched).toEqual([other]);
     const notes = refs.data._notes.join(' ');
     expect(notes).toContain(nowhere);
-    expect(notes).toContain('the csdbDirs argument');
+    expect(notes).toContain('S1000D_CSDB_DIR / the config file');
     const csdb = await call('verify_csdb', { csdbDirs: [other] });
     expect(csdb.data.searched ?? [other]).not.toContain(fixtures);
     expect(csdb.data.page.total).toBe(0);

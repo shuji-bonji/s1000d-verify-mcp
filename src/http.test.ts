@@ -4,6 +4,7 @@
 import { request as httpRequest } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildServer } from './server.js';
@@ -37,6 +38,9 @@ function rawRequest(
 }
 
 beforeAll(async () => {
+  // テストデータを引数の path で読めるようにする（入力の置き場所）。開発機の設定ファイルは読まない
+  process.env.S1000D_INPUT_DIRS = fixtures;
+  process.env.S1000D_CONFIG = join(tmpdir(), 's1000d-no-such-config.json');
   handle = await serveHttp(() => buildServer(), { port: 0 });
 });
 afterAll(async () => {

@@ -15,7 +15,7 @@ An MCP server that lets an LLM know, with evidence, how far an S1000D® data mod
 | `verify_data_module` | Validates one data module in the order well-formedness → XSD → BREX chain → references, and returns `verification` (the verification status) together with the details of each step (line numbers of XSD violations, locations of BREX violations, unresolved references and their reasons). `verification.target` tells which document was verified: `dmCode`, or for other documents `pmCode`, `commentCode`, `dmlCode`, `ddnCode`, `updateCode`, `imfCode` or `scormContentPackageCode`, with `issueInfo` |
 | `validate_schema` | Runs XSD validation only. The XSD to use is chosen from the file name in `xsi:noNamespaceSchemaLocation` and looked up under `xml_schema_flat/` below `S1000D_SPEC_DIR`. The issue is read from the `Issue number:` line at the top of `brex.xsd`. An XSD of an issue other than the document's is not used |
 | `check_references` | Collects references of 5 kinds (`dmRef` / `pmRef` / ICN / `internalRef` / `applicRefId`) and returns whether each target exists, with a reason. A `dmRef` to a chapter of the specification (model identification code `S1000D`) is not a broken reference, so it is reported separately |
-| `verify_csdb` | Validates the CSDB objects in a folder (DMC and PMC by default) in one run, and returns the verification status of each object and a count summary. Read the results in parts with `offset` / `limit`, and write the details to JSON with `reportPath` |
+| `verify_csdb` | Validates the CSDB objects in a folder (DMC and PMC by default) in one run, and returns the verification status of each object and a count summary. Read the results in parts with `offset` / `limit`, and write the details to JSON with `reportFile` (a file name inside `S1000D_REPORT_DIR`) |
 | `suggest_fixes` | Runs the same verification as `verify_data_module` and returns fix candidates for each finding. The server decides the candidates and adds their origin (BREX rule ID, XSD definition, CSDB, ids in the document, ACT/CCT/PCT) and their certainty (`exact` / `several` / `none`). If `product` is given, applicability that cannot be decided because the product lacks a value also gets candidate values. It does not apply fixes |
 | `reconcile_dml` | Reconciles a data module list (DML) or a data dispatch note (DDN) with the CSDB. For each DML entry (`dmRef` / `pmRef` / `infoEntityRef` / `dmlRef`) and each DDN delivery item (`dispatchFileName`) it returns `found` / `issue-mismatch` (the object exists but not the listed issue; the latest issue in the CSDB is given) / `not-found` / `not-checked` (`commentRef`), plus the DMs and PMs that are in the CSDB but not listed in the DML (`notListed`). Omit both `path` and `xml` to reconcile every DML and DDN in the CSDB. `dmlType` / `dmlEntryType` / `issueType` are not interpreted |
 | `list_schemas` | Returns the list of `xml_schema_flat/` folders found under `S1000D_SPEC_DIR` (issue, number of XSDs, schema names). Use it to investigate the cause of `schema-not-found` |
@@ -77,10 +77,11 @@ The same steps are written in `_notes` of the response. `verify_csdb` returns th
 |---|---|
 | `S1000D_SPEC_DIR` | The folder where you extracted the S1000D distribution you obtained. The XSDs (`xml_schema_flat/`; extract the inner "XML Schema Package" zip beforehand) and the default BREX (`DMC-S1000D-*-04-10-0301-00A-022A-D_*.XML`) are looked up below this folder. The copies of the XSDs inside the data dictionary are not used (their imports are absolute URLs and cannot be resolved offline) |
 | `S1000D_CSDB_DIR` | The folder that holds the project's data modules. Several folders can be given, separated by `:` (`;` on Windows). The referenced DM, PM and ICN files and the BREX in the middle of the chain are looked up here |
-| `S1000D_ALLOWED_DIRS` | Folders that paths given in tool arguments (`path`, `csdbDirs` and so on) may read and write. Several folders can be given, separated by `:` (`;` on Windows). When set, a path whose real location (symbolic links resolved) is not inside one of them is neither read nor written, and the tool returns `outside-allowed-dirs`. When not set, paths are not restricted (a line on standard error says so at startup). It can also be set with `allowedDirs` in the config file. `S1000D_CSDB_DIR` and `S1000D_SPEC_DIR` written in the environment or the config file are not checked |
+| `S1000D_INPUT_DIRS` | Input folders: folders outside the CSDB whose files tools may read (`path`). Read only. Several folders can be given, separated by `:` (`;` on Windows). It can also be set with `inputDirs` in the config file |
+| `S1000D_REPORT_DIR` | The folder `verify_csdb` writes its report to (`reportFile` is a file name inside it). It can also be set with `reportDir` in the config file |
 | `S1000D_HTTP_TOKEN` | The token required when started with `--http` (at least 16 characters). When set, requests to the MCP endpoint must carry `Authorization: Bearer <token>`. It is required when `--host` is not a loopback address |
 
-Folders can also be given with the tool argument `csdbDirs`. When the argument is given, only those folders are used; `S1000D_CSDB_DIR` and `csdbDirs` in the config file are not used (they are not added together). Folders that do not exist are skipped and listed in `_notes` of the response. When none is left, the tool returns `no-csdb` (below).
+There is no tool argument for folders: the CSDB and the input folders are set only here (or in the config file). Since 0.20.0, passing `csdbDirs` or `reportPath` returns `argument-removed`. Path arguments (`path`) take an absolute path or a path relative to an input folder or the CSDB (for example `dm/DMC-….XML`), and must be inside one of them. When neither is set, every call that takes a path is refused with `locations-not-set`, and the server says so at startup and at the top of its instructions; calls that pass the document as `xml` still work. CSDB folders that do not exist are skipped and listed in `_notes` of the response. There is no tool that lists or searches the input folders: the LLM uses paths the user gives, or that a manual names.
 
 ### Errors
 
@@ -93,10 +94,13 @@ An error that the caller can fix by changing an argument is not returned as a to
 | `code` | Meaning |
 |---|---|
 | `file-not-found` | There is no file at the path given in the argument |
-| `no-csdb` | No CSDB folder exists (pass `csdbDirs` or set `S1000D_CSDB_DIR`) |
+| `report-dir-not-set` / `invalid-report-file` / `report-exists` | `reportFile` cannot be written: no report folder is set / the name is not a relative `.json` path / the file exists (pass `overwrite: true`) |
+| `no-csdb` | No CSDB folder exists (set `S1000D_CSDB_DIR` or `csdbDirs` in the config file) |
+| `locations-not-set` / `outside-locations` / `ambiguous-path` | A path argument cannot be used: no location is set / it is outside the CSDB and the input folders / a relative path was found in more than one of them (`candidates`) |
+| `argument-removed` | An argument that no longer exists was passed (`csdbDirs`, `reportPath`) |
 | `input-error` | An argument is malformed, or a required argument is missing |
 
-`path` names the argument to fix (`/path`, `/csdbDirs` and so on), not a file path.
+`path` names the argument to fix (`/path`, `/fromPath` and so on), not a file path.
 
 ### Config file (when environment variables are not passed, as with plugins in Claude Desktop)
 
@@ -111,25 +115,30 @@ If `S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` are not set, the server reads the confi
 
 Environment variables take precedence when they are set. Paths that start with `~/` are accepted. The config file is read again on every call, so the server does not need to be restarted after you edit it.
 
-#### Folders the server may read and write (`allowedDirs`)
+#### Where the server reads and writes (`csdbDirs`, `inputDirs`, `reportDir`)
 
-You can restrict the paths given in tool arguments (`path`, `csdbDirs` and so on) to folders you choose. This keeps the server from reading or writing unrelated files when the LLM follows instructions found in a document it has read. When the server is installed as a plugin, write them in the config file (the environment variable is `S1000D_ALLOWED_DIRS`).
+Each location is set for one purpose, at startup or in the config file, never in a tool argument.
 
 ```json
 {
   "specDir": "/path/to/s1000d/issue-7",
   "csdbDirs": ["/path/to/project/csdb"],
-  "allowedDirs": ["/path/to/project"]
+  "inputDirs": ["/path/to/project/input"],
+  "reportDir": "/path/to/project/reports"
 }
 ```
 
-- When it is not written, paths are not restricted. The server says so in one line on standard error at startup.
-- When it is written, an argument whose real location (symbolic links resolved) is not inside one of the folders is neither read nor written, and the tool returns `outside-allowed-dirs`. The server does not tell whether the file exists.
-- Include the CSDB folders and the folders where you read and write data modules. The example above lists the project folder that contains the CSDB.
-- `specDir` and `csdbDirs` written in the config file or the environment are not checked. `csdbDirs` given as a tool argument is checked.
-- `reportPath` of `verify_csdb` (the file the report is written to) is checked too.
-- Entries that do not exist and relative paths are not used (in the config file, paths starting with `~/` and paths relative to the folder of the config file are accepted). When no entry is usable, every path argument is refused.
-- The config file is read again on every call, so the server does not need to be restarted after you add the setting.
+| Location | Environment variable | Config file | Use |
+|---|---|---|---|
+| CSDB | `S1000D_CSDB_DIR` | `csdbDirs` | Read and write. The first folder is where writer writes |
+| Input folders | `S1000D_INPUT_DIRS` | `inputDirs` | Read only. Drafts, manuals, assets and copies of data modules kept outside the CSDB |
+| Report folder | `S1000D_REPORT_DIR` | `reportDir` | Reports of s1000d-verify-mcp `verify_csdb` (`reportFile` is a file name inside it; subfolders are created) |
+
+- A path argument is compared by its real location (symbolic links resolved). A path outside the CSDB and the input folders is neither read nor written (`outside-locations`), and the server does not tell whether the file exists. A sibling folder that only shares the beginning of the name is outside.
+- A relative path is resolved against the input folders, then the CSDB. When it is found in more than one, the call is refused with `ambiguous-path` and the `candidates`; pass an absolute path.
+- When neither the CSDB nor an input folder is set, every call that takes a path is refused (`locations-not-set`). This replaces the old behaviour, where paths were not restricted unless `allowedDirs` was written.
+- `S1000D_ALLOWED_DIRS` and `allowedDirs` are no longer read. When one is still set, the server says so at startup and in its instructions; remove it and set the locations above.
+- Relative paths in the config file are resolved against the folder of the config file. The config file is read again on every call; restart the client to see the startup notice again.
 
 ### Configuration example for Claude Desktop / Claude Code
 

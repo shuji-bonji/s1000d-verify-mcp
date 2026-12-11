@@ -5,7 +5,7 @@
  * MCP SDK v2 はどちらの transport でも、接続（または要求）ごとに factory からサーバを 1 つ作る。組み立ては server.ts。
  */
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { HttpAuthConfigError, allowedDirsStartupNote } from '@shuji-bonji/s1000d-core';
+import { HttpAuthConfigError, locationsStartupLines } from '@shuji-bonji/s1000d-core';
 import { buildServer } from './server.js';
 import { PACKAGE_INFO } from './config.js';
 import { parseHttpArgs, serveHttp } from './http.js';
@@ -15,8 +15,8 @@ const onerror = (error: Error) => {
   logger.error('Server', error.message, error);
 };
 
-// ツールの引数で読み書きしてよいフォルダー（S1000D_ALLOWED_DIRS / 設定ファイルの allowedDirs）を、起動時に 1 行で知らせる
-logger.info('Server', allowedDirsStartupNote());
+// 起動時に設定した場所（CSDB・入力の置き場所・レポートの出力先）を知らせる。未設定なら目立つ告知
+for (const line of locationsStartupLines()) logger.info('Server', line);
 
 const http = parseHttpArgs(process.argv.slice(2));
 if (http) {

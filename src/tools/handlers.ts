@@ -2,9 +2,10 @@
  * ツールの実装。definitions.ts の name と 1 対 1 で対応する。
  * 検証の中身はすべて s1000d-core（verifyDataModule ほか）。ここは引数の解釈と応答の形だけ。
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import {
-  assertPathAllowed,
+  resolveReportFile,
   collectReferences,
   defaultXmlEngine,
   findApplicTables,
@@ -48,7 +49,7 @@ import {
   configNotes,
   csdbIndex,
   csdbSearchDirs,
-  loadXml,
+  loadXmlWithPath,
   schemaDirs,
   schemaValidator,
   type ContextOptions,
@@ -198,9 +199,11 @@ function resultNotes(r: VerifyResult, ctx: ContextOptions): string[] {
 }
 
 async function verifyDataModuleTool(args: Args) {
-  const path = str(args.path);
-  const xml = loadXml({ path, xml: str(args.xml) }, LIMITS.maxInlineXmlBytes);
-  const ctx: ContextOptions = { extraDirs: strArray(args.csdbDirs) };
+  const { xml, path } = loadXmlWithPath(
+    { path: str(args.path), xml: str(args.xml) },
+    LIMITS.maxInlineXmlBytes,
+  );
+  const ctx: ContextOptions = {};
   const r = await verifyDataModule(xml, verifyOptions(args, ctx, path));
   return {
     verification: r.status,
@@ -234,8 +237,10 @@ async function verifyDataModuleTool(args: Args) {
 }
 
 async function validateSchemaTool(args: Args) {
-  const path = str(args.path);
-  const xml = loadXml({ path, xml: str(args.xml) }, LIMITS.maxInlineXmlBytes);
+  const { xml, path } = loadXmlWithPath(
+    { path: str(args.path), xml: str(args.xml) },
+    LIMITS.maxInlineXmlBytes,
+  );
   const r = await verifyDataModule(xml, {
     path,
     schema: { validator: schemaValidator(), schemaDirs: schemaDirs(), issue: str(args.issue) },
@@ -289,9 +294,11 @@ async function validateSchemaTool(args: Args) {
 }
 
 async function checkReferencesTool(args: Args) {
-  const path = str(args.path);
-  const xml = loadXml({ path, xml: str(args.xml) }, LIMITS.maxInlineXmlBytes);
-  const ctx: ContextOptions = { extraDirs: strArray(args.csdbDirs) };
+  const { xml, path } = loadXmlWithPath(
+    { path: str(args.path), xml: str(args.xml) },
+    LIMITS.maxInlineXmlBytes,
+  );
+  const ctx: ContextOptions = {};
   const kinds = new Set(strArray(args.kinds) ?? []);
   const parsed = defaultXmlEngine.parse(xml);
   const info = readDataModuleInfo(xml);
@@ -317,11 +324,36 @@ async function checkReferencesTool(args: Args) {
   };
 }
 
+/**
+ * レポートを書く。上書きしないときは 'wx' で開き、確かめてから書くまでの間にできたファイルも置き換えない
+ */
+function writeReport(path: string, overwrite: boolean, text: string): void {
+  try {
+    writeFileSync(path, text, { flag: overwrite ? 'w' : 'wx' });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST')
+      throw new ToolInputError(
+        'report-exists',
+        '/reportFile',
+        'The report file already exists; pass overwrite: true to replace it, or use another name.',
+      );
+    throw e;
+  }
+}
+
 async function verifyCsdbTool(args: Args) {
-  // reportPath（書き先）は、許可したフォルダー（S1000D_ALLOWED_DIRS）の中に限る。検証を始める前に確かめる
-  if (args.reportPath) assertPathAllowed(String(args.reportPath), 'reportPath');
-  const extraDirs = strArray(args.csdbDirs);
-  const ctx: ContextOptions = { extraDirs };
+  // reportFile（書き先）は、レポートの出力先（S1000D_REPORT_DIR）からの相対パス。検証を始める前に形と場所を確かめる
+  const reportFileArg = str(args.reportFile);
+  const reportTarget =
+    reportFileArg !== undefined ? resolveReportFile(reportFileArg, 'reportFile') : undefined;
+  const overwrite = args.overwrite === true;
+  if (reportTarget !== undefined && !overwrite && existsSync(reportTarget))
+    throw new ToolInputError(
+      'report-exists',
+      '/reportFile',
+      `${reportFileArg} already exists in the report folder; pass overwrite: true to replace it, or use another name.`,
+    );
+  const ctx: ContextOptions = {};
   const index = csdbIndex(ctx);
   if (!index) {
     throw noCsdbError(ctx, ' to verify');
@@ -393,7 +425,7 @@ async function verifyCsdbTool(args: Args) {
         totals.brexNewerIssueAvailable++;
       if (layerIssues.some((l) => l.inWork)) totals.brexInWork++;
       if (r.status.references.state === 'unresolved') totals.referencesUnresolved++;
-      if (args.reportPath) {
+      if (reportTarget !== undefined) {
         full.push({
           path: o.path,
           verification: r.status,
@@ -410,10 +442,13 @@ async function verifyCsdbTool(args: Args) {
   const elapsedMs = Math.round(performance.now() - t0);
   const missingSchemaIssues = [...missingIssues].map(([needed, objects]) => ({ needed, objects }));
   let reportPath: string | undefined;
-  if (args.reportPath) {
-    reportPath = String(args.reportPath);
-    writeFileSync(
-      reportPath,
+  if (reportTarget !== undefined) {
+    reportPath = reportTarget;
+    // サブフォルダーは出力先の中にだけ作る（resolveReportFile が出力先の中であることを確かめてある）
+    mkdirSync(dirname(reportTarget), { recursive: true });
+    writeReport(
+      reportTarget,
+      overwrite,
       JSON.stringify(
         {
           generatedAt: new Date().toISOString(),
@@ -510,9 +545,11 @@ function isSpecificationFix(f: Fix): boolean {
 }
 
 async function suggestFixesTool(args: Args) {
-  const path = str(args.path);
-  const xml = loadXml({ path, xml: str(args.xml) }, LIMITS.maxInlineXmlBytes);
-  const ctx: ContextOptions = { extraDirs: strArray(args.csdbDirs) };
+  const { xml, path } = loadXmlWithPath(
+    { path: str(args.path), xml: str(args.xml) },
+    LIMITS.maxInlineXmlBytes,
+  );
+  const ctx: ContextOptions = {};
   const resolver = memoResolver(brexResolver(ctx));
   const options = verifyOptions(args, ctx, path);
   if (options.brex) options.brex = { resolver };
@@ -714,7 +751,7 @@ function reconcileOne(
 }
 
 async function reconcileDmlTool(args: Args) {
-  const ctx: ContextOptions = { extraDirs: strArray(args.csdbDirs) };
+  const ctx: ContextOptions = {};
   const index = csdbIndex(ctx);
   if (!index) throw noCsdbError(ctx, ' to reconcile against');
   const opts = {
@@ -724,8 +761,11 @@ async function reconcileDmlTool(args: Args) {
   };
   const lists: Array<Record<string, unknown>> = [];
   if (str(args.path) || str(args.xml)) {
-    const xml = loadXml({ path: str(args.path), xml: str(args.xml) }, LIMITS.maxInlineXmlBytes);
-    lists.push(reconcileOne(xml, str(args.path), index, opts));
+    const { xml, path } = loadXmlWithPath(
+      { path: str(args.path), xml: str(args.xml) },
+      LIMITS.maxInlineXmlBytes,
+    );
+    lists.push(reconcileOne(xml, path, index, opts));
   } else {
     const found = index.objects.filter((o: CsdbObject) => o.kind === 'dml' || o.kind === 'ddn');
     for (const o of found) {

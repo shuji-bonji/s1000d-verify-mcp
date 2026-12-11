@@ -6,7 +6,7 @@
  * - path: 直す引数の場所（`/path`、`/csdbDirs` など。ファイルのパスではない）
  * - detail: 人が読む説明
  */
-export type ToolErrorCode = 'file-not-found' | 'no-csdb' | 'input-error';
+export type ToolErrorCode = 'file-not-found' | 'no-csdb' | 'input-error' | 'report-exists';
 
 export class ToolInputError extends Error {
   constructor(

@@ -15,7 +15,7 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 | `verify_data_module` | データモジュール 1 件を、整形式 → XSD → BREX の連鎖 → 参照の順に検証し、`verification`（検証状態）と各工程の詳細（XSD 違反の行番号、BREX 違反の箇所、未解決の参照と理由）を返します。`verification.target` には、検証した文書の識別が入ります。データモジュールは `dmCode`、それ以外は `pmCode`・`commentCode`・`dmlCode`・`ddnCode`・`updateCode`・`imfCode`・`scormContentPackageCode` のどれかで、発行番号は `issueInfo` です |
 | `validate_schema` | XSD 検証だけを行います。使う XSD は `xsi:noNamespaceSchemaLocation` のファイル名で決め、`S1000D_SPEC_DIR` の下の `xml_schema_flat/` から探します。版は `brex.xsd` 冒頭の `Issue number:` から読みます。文書の版と違う版の XSD は使いません |
 | `check_references` | 参照を 5 種類（`dmRef` / `pmRef` / ICN / `internalRef` / `applicRefId`）集め、参照先の有無を理由付きで返します。仕様書の章への `dmRef`（モデル識別コード `S1000D`）は参照切れではないので別枠にします |
-| `verify_csdb` | フォルダーの中の CSDB オブジェクト（既定は DMC と PMC）をまとめて検証し、1 件ごとの検証状態と件数の集計を返します。`offset` / `limit` で分けて読み、`reportPath` で詳細を JSON に書き出せます |
+| `verify_csdb` | フォルダーの中の CSDB オブジェクト（既定は DMC と PMC）をまとめて検証し、1 件ごとの検証状態と件数の集計を返します。`offset` / `limit` で分けて読み、`reportFile`（`S1000D_REPORT_DIR` の中のファイル名）で詳細を JSON に書き出せます |
 | `suggest_fixes` | `verify_data_module` と同じ検証を行い、違反ごとに直し方の候補を返します。候補はサーバーが決め、出どころ（BREX のルール ID、XSD の定義、CSDB、文書内の id、ACT・CCT・PCT）と確からしさ（`exact` / `several` / `none`）を付けます。`product` を渡すと、製品の値が足りず判定できない適用性にも、与える値の候補を付けます。修正の適用はしません |
 | `reconcile_dml` | データモジュールリスト（DML）か納入票（DDN）を CSDB と照合します。DML の各行（`dmRef` / `pmRef` / `infoEntityRef` / `dmlRef`）と DDN の各納入物（`dispatchFileName`）について、`found` / `issue-mismatch`（対象はあるが指定の版が無い。CSDB にある最新の版を添える）/ `not-found` / `not-checked`（`commentRef`）を返し、CSDB にあるのに DML に載っていない DM・PM（`notListed`）も返します。`path` も `xml` も省くと、CSDB にある DML・DDN をすべて照合します。`dmlType` / `dmlEntryType` / `issueType` は解釈しません |
 | `list_schemas` | `S1000D_SPEC_DIR` の下で見つかった `xml_schema_flat/` の一覧（版、XSD の数、スキーマ名）を返します。`schema-not-found` の原因を調べるのに使います |
@@ -77,10 +77,11 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 |---|---|
 | `S1000D_SPEC_DIR` | 利用者が入手した S1000D の配布物を展開したフォルダー。XSD（`xml_schema_flat/`。内側の「XML Schema Package」の zip を展開しておく）と既定 BREX（`DMC-S1000D-*-04-10-0301-00A-022A-D_*.XML`）をこの下から探します。データ辞書の中にある XSD の写しは使いません（import が絶対 URL で、オフラインでは解決できないため） |
 | `S1000D_CSDB_DIR` | プロジェクトのデータモジュールが置かれたフォルダー。`:`（Windows は `;`）区切りで複数指定できます。参照先の DM・PM・ICN ファイルと、連鎖の途中の BREX をここから探します |
-| `S1000D_ALLOWED_DIRS` | ツールの引数で渡したパス（`path`・`csdbDirs` など）を読み書きしてよいフォルダー。`:`（Windows は `;`）区切りで複数指定できます。設定したときは、シンボリックリンクを解いた実際のパスがこの中に無ければ、読まず・書かずに `outside-allowed-dirs` を返します。設定しないときは制限しません（起動時の標準エラーに 1 行で知らせます）。設定ファイルの `allowedDirs` でも決められます。環境変数・設定ファイルに書いた `S1000D_CSDB_DIR`・`S1000D_SPEC_DIR` は確かめません |
+| `S1000D_INPUT_DIRS` | 入力の置き場所。CSDB の外で、ツールに読ませてよいファイルを置くフォルダー（`path`）。読むだけです。`:`（Windows は `;`）で区切って複数指定できます。設定ファイルの `inputDirs` でも指定できます |
+| `S1000D_REPORT_DIR` | `verify_csdb` がレポートを書くフォルダー（`reportFile` はこの中のファイル名）。設定ファイルの `reportDir` でも指定できます |
 | `S1000D_HTTP_TOKEN` | `--http` で起動したときに求めるトークン（16 文字以上）。設定すると、MCP のエンドポイントへの要求に `Authorization: Bearer <トークン>` を求めます。`--host` をループバック以外にするときは必須です |
 
-ツールの引数 `csdbDirs` でフォルダーを指定することもできます。引数で渡したときは、そのフォルダーだけを使い、`S1000D_CSDB_DIR` と設定ファイルの `csdbDirs` は使いません（足し合わせません）。存在しないフォルダーは使わず、応答の `_notes` に書きます。1 つも残らないときは、下の `no-csdb` を返します。
+フォルダーを渡すツールの引数はありません。CSDB と入力の置き場所は、ここ（か設定ファイル）だけで決まります。0.20.0 以降、`csdbDirs`・`reportPath` を渡すと `argument-removed` を返します。パスの引数（`path`）は、絶対パスか、入力の置き場所・CSDB を基準にした相対パス（例 `dm/DMC-….XML`）で渡し、そのどちらかの中に限ります。どちらも設定していないときは、パスを伴う呼び出しを `locations-not-set` で断り、起動時と instructions の先頭で知らせます（`xml` で渡す呼び出しは動きます）。存在しない CSDB のフォルダーは使わず、応答の `_notes` で知らせます。入力の置き場所の中を一覧・検索するツールはありません。LLM は、利用者が伝えたパスや、マニュアルに書かれたパスを使います。
 
 ### 誤りの返し方
 
@@ -93,10 +94,13 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 | `code` | 起きること |
 |---|---|
 | `file-not-found` | 引数のパスにファイルが無い |
-| `no-csdb` | CSDB のフォルダーが 1 つも無い（`csdbDirs` を渡すか、`S1000D_CSDB_DIR` を設定する） |
+| `report-dir-not-set` / `invalid-report-file` / `report-exists` | `reportFile` に書けない。レポートの出力先が未設定 / 名前が `.json` で終わる相対パスでない / 同じ名前のファイルがある（`overwrite: true` で上書き） |
+| `no-csdb` | CSDB のフォルダーが 1 つも無い（`S1000D_CSDB_DIR` か設定ファイルの `csdbDirs` を設定する） |
+| `locations-not-set` / `outside-locations` / `ambiguous-path` | パスの引数を使えない。場所が未設定 / CSDB と入力の置き場所の外 / 相対パスが 2 か所以上で見つかった（`candidates`） |
+| `argument-removed` | 廃止した引数（`csdbDirs`・`reportPath`）を渡した |
 | `input-error` | 引数の形が違う、または必要な引数が無い |
 
-`path` は直す引数の場所（`/path`、`/csdbDirs` など）です。ファイルのパスではありません。
+`path` は直す引数の場所（`/path`、`/fromPath` など）です。ファイルのパスではありません。
 
 ### 設定ファイル（Claude Desktop の plugin など、環境変数が渡らないとき）
 
@@ -111,25 +115,30 @@ S1000D® のデータモジュールを LLM が「どこまで確認済みか」
 
 環境変数があれば、そちらが優先します。`~/` で始まるパスも使えます。設定ファイルは呼び出しのたびに読み直すので、書き換えたあとにサーバーを再起動する必要はありません。
 
-#### 読み書きしてよいフォルダー（`allowedDirs`）
+#### 読み書きする場所（`csdbDirs`・`inputDirs`・`reportDir`）
 
-ツールの引数で渡すパス（`path`・`csdbDirs` など）を、決めたフォルダーの中に限れます。LLM が読んだ文書の中の指示に従って、関係のないファイルを読んだり書いたりすることを防ぐためのものです。plugin で入れたときは、設定ファイルに書きます（環境変数では `S1000D_ALLOWED_DIRS`）。
+場所は目的ごとに、起動時の設定（環境変数か設定ファイル）で決めます。ツールの引数では渡しません。
 
 ```json
 {
   "specDir": "/path/to/s1000d/issue-7",
   "csdbDirs": ["/path/to/project/csdb"],
-  "allowedDirs": ["/path/to/project"]
+  "inputDirs": ["/path/to/project/input"],
+  "reportDir": "/path/to/project/reports"
 }
 ```
 
-- 書かないときは制限しません。サーバーは起動時に、そのことを標準エラーへ 1 行で書きます。
-- 書いたときは、シンボリックリンクを解いた実際のパスがこの中に無い引数を、読み書きせずに `outside-allowed-dirs` で断ります。ファイルがあるかどうかも答えません。
-- CSDB のフォルダーと、データモジュールを読み書きするフォルダーを含めてください。上の例では、CSDB を含むプロジェクトのフォルダーを書いています。
-- 設定ファイル・環境変数に書いた `specDir` と `csdbDirs` は確かめません。ツールの引数で `csdbDirs` を渡したときは確かめます。
-- `verify_csdb` の `reportPath`（報告を書くファイル）も確かめます。
-- 存在しないフォルダーと相対パスの項目は使いません（設定ファイルでは、`~/` で始まるパスと、設定ファイルのフォルダーからの相対パスを使えます）。使える項目が 1 つも無いときは、パスの引数をすべて断ります。
-- 設定ファイルは呼び出しのたびに読み直すので、書き足したあとにサーバーを再起動する必要はありません。
+| 場所 | 環境変数 | 設定ファイル | 使い道 |
+|---|---|---|---|
+| CSDB | `S1000D_CSDB_DIR` | `csdbDirs` | 読み書き。1 件目が writer の書き込み先 |
+| 入力の置き場所 | `S1000D_INPUT_DIRS` | `inputDirs` | 読むだけ。CSDB の外に置いた下書き・マニュアル・素材・DM の写しなど |
+| レポートの出力先 | `S1000D_REPORT_DIR` | `reportDir` | s1000d-verify-mcp の `verify_csdb` のレポート（`reportFile` はこの中のファイル名。サブフォルダーはサーバーが作る） |
+
+- パスの引数は、シンボリックリンクを解いた実際の場所で比べます。CSDB と入力の置き場所の外は、読みも書きもせず（`outside-locations`）、ファイルの有無も知らせません。名前の前半だけが同じ隣のフォルダーは外です。
+- 相対パスは、入力の置き場所、次に CSDB を基準に解きます。2 か所以上で見つかったときは `ambiguous-path`（`candidates` 付き）で断ります。絶対パスで渡してください。
+- CSDB も入力の置き場所も設定していないときは、パスを伴う呼び出しをすべて断ります（`locations-not-set`）。これまでの「`allowedDirs` を書かなければ制限しない」動きは無くなりました。
+- `S1000D_ALLOWED_DIRS` と `allowedDirs` は読みません。残っていると、起動時と instructions で知らせます。消して、上の場所を設定してください。
+- 設定ファイルの相対パスは、設定ファイルのあるフォルダーを基準に解きます。設定ファイルは呼び出しのたびに読み直します。起動時の告知を見直すときは、クライアントを起動し直してください。
 
 ### Claude Desktop / Claude Code の設定例
 

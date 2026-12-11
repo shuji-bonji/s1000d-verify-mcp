@@ -5,7 +5,14 @@ import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import { ENV, PACKAGE_INFO, SERVER_INFO } from './config.js';
 import { tools } from './tools/definitions.js';
 import { toolHandlers } from './tools/handlers.js';
-import { OutsideAllowedDirsError } from '@shuji-bonji/s1000d-core';
+import {
+  CSDB_DIRS_ARGUMENT_REMOVED,
+  REPORT_PATH_ARGUMENT_REMOVED,
+  LOCATIONS_INSTRUCTIONS,
+  LocationError,
+  locationsInstructionsPrefix,
+  rejectRemovedArguments,
+} from '@shuji-bonji/s1000d-core';
 import { ToolInputError } from './errors.js';
 
 /**
@@ -27,15 +34,17 @@ It does NOT do the following:
 - It does not evaluate applicability (which product a passage applies to); check_references only verifies that applicRefId targets exist. Use s1000d-reader-mcp for applicability. The only exception is suggest_fixes with "product": it reports applicability that cannot be decided because the product lacks a value, with candidate values.
 - It does not apply fixes. suggest_fixes only returns candidates.
 - It does not interpret DML values: dmlType, dmlEntryType and issueType are returned as the XSD enumerations. reconcile_dml compares identifiers and issues only; it does not check the content of the listed objects (use verify_csdb for that).
-- It does not ship any S1000D specification, XSD or default BREX. The user must download the distribution from s1000d.org and set ${ENV.specDir} to the extracted folder (the XSDs are found in its xml_schema_flat/ folder; the issue is read from brex.xsd). Instead of the environment variable, {"specDir": "/absolute/path"} can be written to ~/.config/s1000d-stack/config.json (for hosts that do not pass environment variables to plugins). Project data modules are found via ${ENV.csdbDirs}, "csdbDirs" in that config file, or the "csdbDirs" argument. When the "csdbDirs" argument is given, it replaces the other two (it is not added to them); folders that do not exist are skipped and listed in _notes.
+- It does not ship any S1000D specification, XSD or default BREX. The user must download the distribution from s1000d.org and set ${ENV.specDir} to the extracted folder (the XSDs are found in its xml_schema_flat/ folder; the issue is read from brex.xsd). Instead of the environment variable, {"specDir": "/absolute/path"} can be written to ~/.config/s1000d-stack/config.json (for hosts that do not pass environment variables to plugins). Project data modules are found via ${ENV.csdbDirs} or "csdbDirs" in that config file; folders that do not exist are skipped and listed in _notes.
 
-An input the server cannot use comes back as {"error": {"code": "...", "path": "/path", "detail": "..."}} (not as a tool failure), in the same shape as s1000d-writer-mcp. code is "file-not-found" (the file at that argument does not exist), "no-csdb" (no CSDB folder exists; pass "csdbDirs") or "input-error" (the argument is malformed or missing). path names the argument to fix. Fix it and call again. Code "outside-allowed-dirs" means a path argument is outside the folders the user allowed (S1000D_ALLOWED_DIRS, or "allowedDirs" in the config file; listed in allowedDirs): nothing was read or written. Use a path inside one of them; do not look for another path to get around it, and tell the user if the file they want is outside.
+An input the server cannot use comes back as {"error": {"code": "...", "path": "/path", "detail": "..."}} (not as a tool failure), in the same shape as s1000d-writer-mcp. code is "file-not-found" (the file at that argument does not exist), "no-csdb" (no CSDB folder is set; tell the user to set it) or "input-error" (the argument is malformed or missing). path names the argument to fix. Fix it and call again.
+
+${LOCATIONS_INSTRUCTIONS}
 
 Reading results: "schema-not-found" is not "valid" — the schema step did not run; call list_schemas to see what was found. A document is validated only against the XSD of its own S1000D issue (the S1000D_<issue> part of xsi:noNamespaceSchemaLocation). When only the schemas of another issue are present, the result is schema-not-found and verification.schema.missingIssue is {"needed": "<issue of the document>", "found": [<issues that were found>]}: stop, tell the user that the distribution of the "needed" issue is missing, and follow the steps in _notes (download it from S1000D Downloads, extract it under ${ENV.specDir}, confirm with list_schemas, run again). Do not report the schema step as checked, and do not work around it by passing another "issue". verification.schema.issueNotCompared (document / schema / both) on a valid or invalid result means the two issues could not be compared; say so. brex "incomplete" means a BREX in the chain was missing or a rule could not be evaluated; treat it as not checked. references.specificationReferences lists dmRef to the S1000D specification itself (modelIdentCode "S1000D"); they are never in a CSDB and are not errors. They are not counted in any "unresolved" number (verification.references.unresolvedCount, references.unresolvedCount, counts.dmRef.unresolved): verification.references.state is "resolved" when they are the only unresolved references, and verification.references.specificationReferences gives their number. An XSD-invalid document can produce misleading BREX findings.
 
 Fix suggestions (suggest_fixes): every candidate is decided by the server from the BREX rule, the XSD definition, the CSDB, the ids in the document or the ACT/CCT/PCT; "source" says which. Do NOT propose a value that is not among the candidates. When "confidence" is "none", or when the candidates do not fit the user's intent, ask the user instead of inventing a value. A candidate with valueForm "range" or "pattern" is a constraint, not a value: ask the user for a value that satisfies it. action "provide" means a value for the product used to evaluate applicability, not a change to the document. suggest_fixes does not apply fixes and does not decide conformance; verify again after the document has been changed.
 
-Costly options: verify_csdb runs all steps on every object; use "skip" and "limit" for large CSDBs, and "reportPath" to keep the details out of the response.
+Costly options: verify_csdb runs all steps on every object; use "skip" and "limit" for large CSDBs, and "reportFile" (with the report folder S1000D_REPORT_DIR set) to keep the details out of the response.
 
 Every response ends with "_server": {"name", "version", "core"}: the package name and version of the server that answered, and the version of @shuji-bonji/s1000d-core it has loaded. They describe the running process, not what is installed on disk. If they differ from the versions you expect (for example, a version published after the host was started), the host is still running an older process and must be restarted.`;
 
@@ -54,7 +63,8 @@ function responseText(body: unknown): string {
 export function buildServer(): McpServer {
   const server = new McpServer(
     { name: PACKAGE_INFO.name, version: PACKAGE_INFO.version },
-    { instructions: INSTRUCTIONS },
+    // 場所が未設定なら、先頭に IMPORTANT — NOT CONFIGURED を置く（接続ごとに設定を読み直す）
+    { instructions: locationsInstructionsPrefix() + INSTRUCTIONS },
   );
   for (const tool of tools) {
     const handler = toolHandlers[tool.name];
@@ -63,23 +73,28 @@ export function buildServer(): McpServer {
       tool.name,
       {
         description: tool.description,
+        annotations: tool.annotations,
         inputSchema: fromJsonSchema<Record<string, unknown>>(tool.inputSchema),
       },
       async (args) => {
         try {
+          // 廃止した引数は、黙って無視せずに断る（別の CSDB を読んだ・書いたと気づかれないため）
+          rejectRemovedArguments(args as Record<string, unknown>, {
+            csdbDirs: CSDB_DIRS_ARGUMENT_REMOVED,
+            reportPath: REPORT_PATH_ARGUMENT_REMOVED,
+          });
           const result = await handler(args as Record<string, unknown>);
           return { content: [{ type: 'text' as const, text: responseText(result) }] };
         } catch (error) {
           // 呼び出し側が直せる、想定内の失敗は isError にせず、writer と同じ形で返す
-          // ツールの引数のパスが、許可したフォルダー（S1000D_ALLOWED_DIRS）の外。読み書きする前に断っている
-          if (error instanceof OutsideAllowedDirsError) {
+          // ツールの引数のパスが、設定した場所の外・未設定・廃止した引数。読み書きする前に断っている
+          if (error instanceof LocationError) {
             const body = {
               error: {
-                code: 'outside-allowed-dirs',
+                code: error.code,
                 path: `/${error.argument}`,
-                detail: error.message,
-                reason: error.reason,
-                allowedDirs: error.allowedDirs,
+                detail: error.detail,
+                ...error.extra,
               },
             };
             return { content: [{ type: 'text' as const, text: responseText(body) }] };
