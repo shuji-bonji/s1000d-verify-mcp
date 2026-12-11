@@ -111,6 +111,26 @@ If `S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` are not set, the server reads the confi
 
 Environment variables take precedence when they are set. Paths that start with `~/` are accepted. The config file is read again on every call, so the server does not need to be restarted after you edit it.
 
+#### Folders the server may read and write (`allowedDirs`)
+
+You can restrict the paths given in tool arguments (`path`, `csdbDirs` and so on) to folders you choose. This keeps the server from reading or writing unrelated files when the LLM follows instructions found in a document it has read. When the server is installed as a plugin, write them in the config file (the environment variable is `S1000D_ALLOWED_DIRS`).
+
+```json
+{
+  "specDir": "/path/to/s1000d/issue-7",
+  "csdbDirs": ["/path/to/project/csdb"],
+  "allowedDirs": ["/path/to/project"]
+}
+```
+
+- When it is not written, paths are not restricted. The server says so in one line on standard error at startup.
+- When it is written, an argument whose real location (symbolic links resolved) is not inside one of the folders is neither read nor written, and the tool returns `outside-allowed-dirs`. The server does not tell whether the file exists.
+- Include the CSDB folders and the folders where you read and write data modules. The example above lists the project folder that contains the CSDB.
+- `specDir` and `csdbDirs` written in the config file or the environment are not checked. `csdbDirs` given as a tool argument is checked.
+- `reportPath` of `verify_csdb` (the file the report is written to) is checked too.
+- Entries that do not exist and relative paths are not used (in the config file, paths starting with `~/` and paths relative to the folder of the config file are accepted). When no entry is usable, every path argument is refused.
+- The config file is read again on every call, so the server does not need to be restarted after you add the setting.
+
 ### Configuration example for Claude Desktop / Claude Code
 
 ```json
