@@ -77,6 +77,8 @@ The same steps are written in `_notes` of the response. `verify_csdb` returns th
 |---|---|
 | `S1000D_SPEC_DIR` | The folder where you extracted the S1000D distribution you obtained. The XSDs (`xml_schema_flat/`; extract the inner "XML Schema Package" zip beforehand) and the default BREX (`DMC-S1000D-*-04-10-0301-00A-022A-D_*.XML`) are looked up below this folder. The copies of the XSDs inside the data dictionary are not used (their imports are absolute URLs and cannot be resolved offline) |
 | `S1000D_CSDB_DIR` | The folder that holds the project's data modules. Several folders can be given, separated by `:` (`;` on Windows). The referenced DM, PM and ICN files and the BREX in the middle of the chain are looked up here |
+| `S1000D_ALLOWED_DIRS` | Folders that paths given in tool arguments (`path`, `csdbDirs` and so on) may read and write. Several folders can be given, separated by `:` (`;` on Windows). When set, a path whose real location (symbolic links resolved) is not inside one of them is neither read nor written, and the tool returns `outside-allowed-dirs`. When not set, paths are not restricted (a line on standard error says so at startup). It can also be set with `allowedDirs` in the config file. `S1000D_CSDB_DIR` and `S1000D_SPEC_DIR` written in the environment or the config file are not checked |
+| `S1000D_HTTP_TOKEN` | The token required when started with `--http` (at least 16 characters). When set, requests to the MCP endpoint must carry `Authorization: Bearer <token>`. It is required when `--host` is not a loopback address |
 
 Folders can also be given with the tool argument `csdbDirs`. When the argument is given, only those folders are used; `S1000D_CSDB_DIR` and `csdbDirs` in the config file are not used (they are not added together). Folders that do not exist are skipped and listed in `_notes` of the response. When none is left, the tool returns `no-csdb` (below).
 
@@ -144,6 +146,8 @@ npx -y @shuji-bonji/s1000d-verify-mcp --http --port 3102 --path /verify
 | `--allowed-origin` | (see below) | Host names allowed in the `Origin` header |
 
 When `--host` is a loopback address (`127.0.0.1` / `::1` / `localhost`), `Host` and `Origin` are limited to localhost names (DNS rebinding protection). When bound to any other address they are not checked, so put the server behind the product's reverse proxy or authentication. Authentication, authorization and multi-tenancy are not part of this server. Environment variables and the config file work the same as with stdio.
+
+When `--host` is not a loopback address (for example `0.0.0.0`), the environment variable `S1000D_HTTP_TOKEN` is required; without it the server does not start. When the token is set, requests to `/mcp` must carry `Authorization: Bearer <token>` whatever the address, and get 401 otherwise (`/healthz` answers without authentication, with the name and version only).
 
 ## How it works
 

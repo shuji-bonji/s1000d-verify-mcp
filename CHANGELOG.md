@@ -1,5 +1,13 @@
 # Changelog
 
+## 未公開（`@shuji-bonji/s1000d-core` 0.31.0 が必要）
+
+- `--http` で起動したとき、環境変数 `S1000D_HTTP_TOKEN`（16 文字以上）があれば、`/mcp` への要求に `Authorization: Bearer <トークン>` を求めます。`--host` をループバック以外にするときはトークンが必須で、無ければ起動しません。これまでは、ループバック以外に束縛すると `Host`・`Origin` の検査も外れ、認証なしで全ツールを呼べました。
+- 環境変数 `S1000D_ALLOWED_DIRS`（または設定ファイルの `allowedDirs`）を設定したとき、ツールの引数のパス（`path`・`csdbDirs`・`reportPath`）は、実際のパスがそのフォルダーの中に無ければ、読み書きせずに `{"error": {"code": "outside-allowed-dirs", "path": "/<引数>", "reason": "OUTSIDE_ALLOWED_DIRS", "allowedDirs": [...]}}` を返します。設定しないときは今までどおりで、起動時の標準エラーに 1 行で知らせます。
+- XML でないファイルを `path` に渡したとき、誤りの文（`not well-formed: …`）にファイルの中身が入らないようにしました（core 0.31.0）。これまでは、最初の `<` より前の文字列がそのまま入っていました。
+- `reportPath` は、検証を始める前に確かめます。
+- `src/allowed-dirs.test.ts` と、`src/http.test.ts` の認証の 3 件を足しました。
+
 ## 0.18.0 (2026-12-04)
 
 `target` に、DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージの識別が入るようになりました（[shuji-bonji/s1000d-stack#41](https://github.com/shuji-bonji/s1000d-stack/issues/41)、D-51）。依存の `@shuji-bonji/s1000d-core` を `^0.30.0` に上げました。

@@ -4,6 +4,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import {
+  assertPathAllowed,
   collectReferences,
   defaultXmlEngine,
   findApplicTables,
@@ -317,6 +318,8 @@ async function checkReferencesTool(args: Args) {
 }
 
 async function verifyCsdbTool(args: Args) {
+  // reportPath（書き先）は、許可したフォルダー（S1000D_ALLOWED_DIRS）の中に限る。検証を始める前に確かめる
+  if (args.reportPath) assertPathAllowed(String(args.reportPath), 'reportPath');
   const extraDirs = strArray(args.csdbDirs);
   const ctx: ContextOptions = { extraDirs };
   const index = csdbIndex(ctx);

@@ -164,3 +164,63 @@ describe('serveHttp', () => {
     }
   });
 });
+
+describe('認証（S1000D_HTTP_TOKEN）', () => {
+  const TOKEN = '0123456789abcdef0123456789abcdef';
+  const post = (port: number, headers: Record<string, string> = {}) =>
+    rawRequest(port, '/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...headers,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+
+  it('ループバック以外に束縛するとき、トークンが無ければ起動しない', async () => {
+    await expect(
+      serveHttp(() => buildServer(), { host: '0.0.0.0', port: 0, env: {} }),
+    ).rejects.toThrow(/S1000D_HTTP_TOKEN/);
+  });
+
+  it('トークンがあれば、ループバック以外でも起動し、Bearer の一致する要求だけを通す', async () => {
+    const open = await serveHttp(() => buildServer(), {
+      host: '0.0.0.0',
+      port: 0,
+      env: { S1000D_HTTP_TOKEN: TOKEN },
+    });
+    try {
+      const none = await post(open.port, { host: 'evil.example' });
+      expect(none.status).toBe(401);
+      expect(none.body).not.toContain(TOKEN);
+      expect((await post(open.port, { authorization: `Bearer ${TOKEN}x` })).status).toBe(401);
+      const ok = await post(open.port, {
+        host: 'evil.example',
+        authorization: `Bearer ${TOKEN}`,
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toContain('"tools"');
+      // /healthz は認証なしで答える（名前と版だけ）
+      expect((await rawRequest(open.port, '/healthz', {})).status).toBe(200);
+    } finally {
+      await open.close();
+    }
+  });
+
+  it('ループバックでもトークンを決めれば、認証を求める', async () => {
+    const local = await serveHttp(() => buildServer(), {
+      port: 0,
+      env: { S1000D_HTTP_TOKEN: TOKEN },
+    });
+    try {
+      const host = { host: `127.0.0.1:${local.port}` };
+      expect((await post(local.port, host)).status).toBe(401);
+      expect((await post(local.port, { ...host, authorization: `Bearer ${TOKEN}` })).status).toBe(
+        200,
+      );
+    } finally {
+      await local.close();
+    }
+  });
+});

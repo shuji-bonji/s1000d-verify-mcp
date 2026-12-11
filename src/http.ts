@@ -4,9 +4,10 @@
  * MCP SDK v2 の `createMcpHandler`（web 標準の `fetch` 形）を `node:http` に載せる。`@modelcontextprotocol/node` は
  * 使わず、`IncomingMessage` → `Request`、`Response` → `ServerResponse` の変換をここで行う（依存を増やさないため）。
  *
- * 持たないもの: 認証・権限・マルチテナント（製品側の責務）。既定では 127.0.0.1 に束縛し、Host と Origin を
- * localhost 系に限る（DNS rebinding 対策）。他のホストに束縛したときは Host を検査しないので、製品側の
- * リバースプロキシや認証の後ろに置く。
+ * 認証: 環境変数 S1000D_HTTP_TOKEN にトークンがあれば、MCP のエンドポイントへの要求に `Authorization: Bearer <トークン>`
+ * を求める（core の http-auth.ts）。ループバック以外に束縛するときはトークンが必須で、無ければ起動しない。
+ * 持たないもの: 権限・マルチテナント（製品側の責務）。既定では 127.0.0.1 に束縛し、Host と Origin を
+ * localhost 系に限る（DNS rebinding 対策）。他のホストに束縛したときは Host を検査しない（トークンで守る）。
  */
 import {
   createServer,
@@ -25,6 +26,7 @@ import {
   originValidationResponse,
   type McpServerFactory,
 } from '@modelcontextprotocol/server';
+import { bearerAuthResponse, isLoopbackHost, resolveHttpAuth } from '@shuji-bonji/s1000d-core';
 import { PACKAGE_INFO } from './config.js';
 
 export interface HttpOptions {
@@ -41,6 +43,10 @@ export interface HttpOptions {
   allowedHosts?: string[];
   /** Origin ヘッダーに許すホスト名。省略時は allowedHosts と同じ規則 */
   allowedOrigins?: string[];
+  /**
+   * 認証に使う環境変数（S1000D_HTTP_TOKEN）を読む先。既定は process.env（テスト用）
+   */
+  env?: NodeJS.ProcessEnv;
   onerror?: (error: Error) => void;
 }
 
@@ -51,10 +57,6 @@ export interface HttpServerHandle {
   port: number;
   close(): Promise<void>;
 }
-
-const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost', '0:0:0:0:0:0:0:1']);
-
-const isLoopback = (host: string) => LOOPBACK.has(host.replace(/^\[|\]$/g, '').toLowerCase());
 
 /** コマンドライン引数から HTTP の設定を読む。`--http` が無ければ undefined（stdio で起動する） */
 export function parseHttpArgs(argv: string[]): HttpOptions | undefined {
@@ -148,7 +150,9 @@ export async function serveHttp(
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 3000;
   const path = options.path ?? '/mcp';
-  const loopback = isLoopback(host);
+  const loopback = isLoopbackHost(host);
+  // ループバック以外でトークンが無ければ、ここで HttpAuthConfigError を投げる（listen しない）
+  const auth = resolveHttpAuth(host, options.env ?? process.env);
   const allowedHosts =
     options.allowedHosts !== undefined
       ? options.allowedHosts
@@ -186,6 +190,7 @@ export async function serveHttp(
         }
         const request = await toWebRequest(req, `${host}:${port}`, abort.signal);
         const rejected =
+          bearerAuthResponse(request, auth) ??
           (allowedHosts.length > 0
             ? hostHeaderValidationResponse(request, allowedHosts)
             : undefined) ??
